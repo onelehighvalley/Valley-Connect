@@ -210,6 +210,9 @@
     .day-hint { display: none; } /* whole week fits here; no sideways scroll to hint at */
   }
   @media (max-width: 600px) {
+    /* Logo on top, language toggle right below it, both left-aligned */
+    header .container { grid-template-columns: 1fr; grid-template-areas: "logo" "lang" "text" "call"; }
+    .language { justify-self: start; }
     .calendar th, .calendar td { min-width: 110px; }
     .calendar tbody th, .calendar thead th:first-child { min-width: 160px; padding: 8px 6px; }
     /* Narrow screens: let the schedule controls wrap. When the schedule is on,
@@ -383,7 +386,7 @@
        Orientation follows the image: a wide (landscape) page prints sideways. */
     .file-head { display: none !important; }       /* no title bar or Zoom buttons on paper */
     .file-pages { zoom: 1 !important; }            /* on-screen zoom never affects the print */
-    .file-item .file-pages img { width: 100%; max-width: none; max-height: 100vh; height: auto; object-fit: contain; margin: 0; border: 0; border-radius: 0; }
+    .file-item .file-pages img { height: 100vh; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0; border-radius: 0; }
     .file-item .file-pages img + img { page-break-before: always; }
     .file-item .file-pages img.wide { page: flyer-wide; } /* landscape pages print sideways */
     body.flyers-only header { display: none !important; } /* print just the flyer, no page header */
@@ -396,7 +399,7 @@
     body.print-preview .preview { margin: 0; border: 0; border-radius: 0; overflow: visible; background: #fff; }
     body.print-preview .preview-bar { display: none; }
     body.print-preview .preview-pages { max-height: none; overflow: visible; padding: 0; background: #fff; }
-    body.print-preview .preview-pages img { width: 100%; max-width: none; height: auto; max-height: 100vh; object-fit: contain; margin: 0; border: 0; border-radius: 0; }
+    body.print-preview .preview-pages img { height: 100vh; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0; border-radius: 0; }
     body.print-preview .preview-pages img + img { page-break-before: always; }
     /* 211 list: keep title, hide buttons */
     body.print-preview .preview.text-preview .preview-bar { display: block; border: 0; padding: 0 0 6pt; }
@@ -815,7 +818,7 @@
     document.title = w.title;
 
     byId('updated').textContent = pageData && pageData.updated ? w.updated + ': ' + pageData.updated : '';
-    byId('emergency').innerHTML = clean(w.emergency) + ' <a href="tel:911">911</a>';
+    byId('emergency').innerHTML = clean(w.emergency) + ' <a href="tel:911">9-1-1</a>';
     byId('call-211').innerHTML = clean(w.needHelp) + ' <a href="tel:211">2-1-1</a>';
     byId('schedule-button').textContent = w.scheduleButton;
     byId('services-label').textContent = w.services;
@@ -1502,6 +1505,7 @@
       if (kind === 'update') { request.schedule = schedule; }
       const result = await askServer('submitRequest', request);
       byId('request-form').reset();
+      lastRequestKind = '';
       resetSchedule();
       showRequestTowns();
       showRequestSchedule();
@@ -1898,9 +1902,30 @@
     }
   }
 
-  document.querySelectorAll('input[name="request-kind"]').forEach(radio => radio.addEventListener('change', () => {
-    resetSchedule();
-    if (checkedValue('request-kind') === 'update') loadOrgSchedule();
+  // One tap, one copy: ignore extra taps on a download link for a moment
+  document.addEventListener('click', e => {
+    const link = e.target.closest && e.target.closest('a.download');
+    if (!link) return;
+    if (link.dataset.busy) { e.preventDefault(); return; }
+    link.dataset.busy = '1';
+    setTimeout(() => { delete link.dataset.busy; }, 1500);
+  });
+
+  // Request type: a second tap on the chosen type clears it, so the user can back
+  // out; switching type keeps whatever was already typed (hidden fields hold their values)
+  let lastRequestKind = '';
+  document.querySelectorAll('input[name="request-kind"]').forEach(radio => radio.addEventListener('click', () => {
+    if (radio.value === lastRequestKind) {
+      radio.checked = false;
+      lastRequestKind = '';
+      showRequestFields();
+      showRequestSchedule();
+      return;
+    }
+    const switching = lastRequestKind && lastRequestKind !== radio.value;
+    lastRequestKind = radio.value;
+    if (switching) resetSchedule();
+    if (radio.value === 'update') loadOrgSchedule();
     else { showRequestFields(); showRequestSchedule(); }
   }));
   byId('request-org').addEventListener('change', loadOrgSchedule);
