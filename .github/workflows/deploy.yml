@@ -1,0 +1,22 @@
+name: Push to Apps Script
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install -g @google/clasp
+      - run: printf '%s' "$CLASP" > ~/.clasprc.json
+        env:
+          CLASP: ${{ secrets.CLASP }}
+      - run: printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+        env:
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+      - run: clasp push --force
