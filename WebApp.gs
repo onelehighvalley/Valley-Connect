@@ -257,8 +257,7 @@ function addServicesRows_(org, services, info) {
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
     .map(h => h.trim().toLowerCase());
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
-  const dayPrefixes = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  const dayCols = dayPrefixes.map(col);
+  const dayCols = DAY_PREFIXES.map(col);
   const schedule = info.days || {};
   const walk = /walk-in/i.test(info.access) ? '' : 'No';
 
@@ -296,7 +295,7 @@ function updateServicesRows_(org, days) {
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const orgCol = col('organization');
   if (orgCol < 0) return 0;
-  const dayCols = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(col);
+  const dayCols = DAY_PREFIXES.map(col);
   const grid = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
   const wanted = String(org).trim().toLowerCase();
   let changed = 0;
@@ -464,6 +463,7 @@ function getFlyerFile(fileId) {
 const REQUESTS_TAB = 'Update/New Organization Requests';
 const ACCESS_TYPES = ['Walk-in', 'Appointment', 'Walk-in and appointment'];
 const DAY_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAY_PREFIXES = DAY_KEYS.map(d => d.toLowerCase()); // Services sheet day column prefixes
 const REQUEST_STATUSES = ['Pending', 'Approved', 'Rejected'];
 
 // Creates the requests tab and checks the REQUEST_EMAIL script property.
@@ -521,7 +521,7 @@ function notifyError_(where, err) {
 }
 
 // Visitor function. Validates the form, saves it, then emails REQUEST_EMAIL.
-// Update: { kind: 'update', org, details, name, email }
+// Update: { kind: 'update', org, services: [names], address, town, phone, schedule, details, name, email }
 // New:    { kind: 'new', org, services: [names], access, address, town, days: [keys], hours, details, name, email }
 // Every field is required. Throws 'invalid' or 'busy'; the page shows its own text.
 function submitRequest(form) {
@@ -545,6 +545,20 @@ function submitRequest(form) {
     const known = data.services.flatMap(service => service.rows)
       .map(place => String(place.org || '').trim());
     if (!known.includes(org)) throw new Error('invalid');
+    // Optional: the services the sender wants listed; recorded for the owner to apply by hand
+    if (form.services != null) {
+      const allowed = data.services.map(service => service.name).concat('Other');
+      if (!Array.isArray(form.services) || form.services.length > allowed.length) throw new Error('invalid');
+      services = [...new Set(form.services)];
+      if (!services.every(name => allowed.includes(name))) throw new Error('invalid');
+    }
+    // Optional: the address, town and phone the sender wants on file; recorded for the owner to apply by hand
+    if (form.address != null) address = cleanInput_(form.address, 200);
+    if (form.town != null) town = cleanInput_(form.town, 60);
+    if (form.phone != null) {
+      phone = cleanInput_(form.phone, 30);
+      if (phone && (phone.match(/\d/g) || []).length < 7) throw new Error('invalid');
+    }
     sched = parseSchedule_(form.schedule); // the edited weekly hours, applied only when the owner approves
   } else {
     const allowed = data.services.map(service => service.name).concat('Other');
@@ -591,9 +605,15 @@ function submitRequest(form) {
         'Phone: ' + phone + '\n' +
         'Hours of service:\n' + schedLines + '\n';
     }
-    if (kind === 'Update' && DAY_KEYS.some(d => sched[d])) {
-      const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (sched[d] || 'Closed')).join('\n');
-      body += 'Requested hours of service (applied when you approve):\n' + schedLines + '\n';
+    if (kind === 'Update') {
+      if (services.length) body += 'Requested services (set these in the sheet by hand): ' + services.join(', ') + '\n';
+      if (address) body += 'Requested address (set this in the sheet by hand): ' + address + '\n';
+      if (town) body += 'Requested town (set this in the sheet by hand): ' + town + '\n';
+      if (phone) body += 'Requested phone (set this in the sheet by hand): ' + phone + '\n';
+      if (DAY_KEYS.some(d => sched[d])) {
+        const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (sched[d] || 'Closed')).join('\n');
+        body += 'Requested hours of service (applied when you approve):\n' + schedLines + '\n';
+      }
     }
     body += '\n' + details + '\n\n' + 'Name: ' + name + '\n' + 'Email: ' + email + '\n\n' +
       'Saved in the ' + REQUESTS_TAB + ' tab, row ' + row + '. Set its Status to Approved to publish it.';
@@ -802,7 +822,7 @@ function readServices_(ss, serviceOrder) {
   const rows = sheet.getDataRange().getDisplayValues();
   const headers = rows.shift().map(h => h.trim().toLowerCase());
   const col = name => headers.findIndex(h => h.startsWith(name));
-  const dayCols = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(col);
+  const dayCols = DAY_PREFIXES.map(col);
 
   // Walk-in? = No               -> skipped (referral-only places)
   // Service starting with "211"  -> skipped (211 sign-up is no longer shown)

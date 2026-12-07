@@ -41,24 +41,23 @@
   }
   .container { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
 
-  header { background: var(--blue); color: #fff; padding: 24px 0 20px; }
-  .logo { display: block; width: 76px; height: 76px; margin: 0; background: #fff; border-radius: 50%; padding: 6px; box-sizing: border-box; grid-area: logo; justify-self: start; }
-  header h1 { font-size: 32px; line-height: 1.1; margin: 0 0 8px; }
+  header { background: var(--blue); color: #fff; padding: 10px 0 10px; }
+  .logo { display: block; width: 56px; height: 56px; margin: 0; background: #fff; border-radius: 50%; padding: 6px; box-sizing: border-box; grid-area: logo; justify-self: end; }
+  header h1 { font-size: 24px; line-height: 1.1; margin: 0 0 4px; }
   header p { margin: 4px 0; color: #d9e6f3; }
   header p.emergency {
     display: inline-block; margin: 0; padding: 6px 12px; border-radius: 8px;
     background: #fff; color: #9b1c1c; font-weight: bold;
   }
   header p.emergency a { color: inherit; }
-  /* Header grid: the logo sits top-left and the language toggle top-right, both
-     along the top edge of the header; the title sits below them, then the 911/211
-     row. header-row uses display:contents so its children (the text block and the
-     toggle) join this grid. */
-  header .container { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "logo lang" "text text" "call call"; align-items: start; column-gap: 16px; row-gap: 12px; }
+  /* Header grid: the title sits on the left, the logo and language toggle stack on
+     the right (logo on top), then the 911/211 row spans the bottom. header-row uses
+     display:contents so its children (the text block and the toggle) join this grid. */
+  header .container { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "text logo" "text lang" "call call"; align-items: start; column-gap: 16px; row-gap: 6px; }
   .header-row { display: contents; }
   .header-text { grid-area: text; }
   /* 911 and 211 signs sit side by side on one row under the header */
-  .help-row { grid-area: call; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+  .help-row { grid-area: call; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 
   .language { display: flex; border: 2px solid #fff; border-radius: 999px; overflow: hidden; grid-area: lang; justify-self: end; }
   .language button {
@@ -210,9 +209,14 @@
     .day-hint { display: none; } /* whole week fits here; no sideways scroll to hint at */
   }
   @media (max-width: 600px) {
-    /* Logo on top, language toggle right below it, both left-aligned */
-    header .container { grid-template-columns: 1fr; grid-template-areas: "logo" "lang" "text" "call"; }
-    .language { justify-self: start; }
+    /* Logo centered on top, title and updated notice under it, language toggle below those, shorter header */
+    header { padding: 14px 0 12px; }
+    header .container { grid-template-columns: 1fr; grid-template-areas: "logo" "text" "lang" "call"; justify-items: center; row-gap: 8px; }
+    .logo { justify-self: center; width: 76px; height: 76px; }
+    header h1 { font-size: 32px; margin: 0 0 8px; }
+    .language { justify-self: center; }
+    .header-text { text-align: center; }
+    .help-row { justify-content: center; }
     .calendar th, .calendar td { min-width: 110px; }
     .calendar tbody th, .calendar thead th:first-child { min-width: 160px; padding: 8px 6px; }
     /* Narrow screens: let the schedule controls wrap. When the schedule is on,
@@ -279,7 +283,7 @@
   .request #request-fields label > span { display: block; font-weight: 600; margin-bottom: 4px; }
   .request select, .request input[type="text"], .request input[type="email"], .request input[type="tel"], .request input[type="time"], .request textarea {
     width: 100%; max-width: 560px; font: inherit; padding: 8px 10px;
-    border: 2px solid var(--line); border-radius: 10px; background: #fff;
+    border: 2px solid var(--line); border-radius: 10px; background: #fff; color: #1b1b1b;
   }
   .request input[type="radio"], .request input[type="checkbox"] { width: 20px; height: 20px; }
   .request .choices { margin: 0 0 12px; }
@@ -451,13 +455,13 @@
           <ul class="dropdown" id="area-menu" hidden></ul>
         </div>
       </div>
-      <button class="tool" id="guide-button" aria-pressed="false" hidden>Resource Guide</button>
+      <button class="tool" id="guide-button" aria-pressed="false" hidden>Community Resource Guide</button>
       <div class="menu" id="flyers-box" hidden>
         <button class="tool" id="flyers-button" aria-expanded="false" aria-controls="flyers-menu">
           <span id="flyers-label">Flyers</span><span class="arrow">▾</span></button>
         <ul class="dropdown" id="flyers-menu" hidden></ul>
       </div>
-      <button class="tool" id="request-button">Update/New Organization Request</button>
+      <button class="tool" id="request-button">Update/New Service Request</button>
       <button class="button print" id="print-button" hidden>Print</button>
     </div>
     <p id="pick-hint"></p>
@@ -480,7 +484,7 @@
 
   <!-- Update / new organization requests, sent to submitRequest() -->
   <section class="item request" aria-labelledby="request-title">
-    <h2 id="request-title">Update/New Organization Request</h2>
+    <h2 id="request-title">Update/New Service Request</h2>
     <p id="request-intro"></p>
     <form id="request-form" novalidate>
       <div class="request-extra" aria-hidden="true">
@@ -495,11 +499,22 @@
         <!-- Update: pick a listed organization -->
         <label id="request-org-box" hidden><span id="request-org-label"></span>
           <select id="request-org"></select></label>
-        <!-- New: registration fields -->
+        <!-- New: organization name -->
+        <label id="request-name-box" hidden><span id="request-name-label"></span>
+          <input id="request-name" type="text" maxlength="150" autocomplete="organization"></label>
+        <!-- Services offered: shown for a new organization and when updating one -->
+        <fieldset class="choices" id="request-services" hidden></fieldset>
+        <!-- Update: current address, town and phone on file, prefilled and editable -->
+        <div id="request-update-box" hidden>
+          <label><span id="request-update-address-label"></span>
+            <input id="request-update-address" type="text" maxlength="200" autocomplete="street-address"></label>
+          <label><span id="request-update-town-label"></span>
+            <input id="request-update-town" type="text" maxlength="60"></label>
+          <label><span id="request-update-phone-label"></span>
+            <input id="request-update-phone" type="tel" maxlength="30" autocomplete="tel"></label>
+        </div>
+        <!-- New: the rest of the registration fields -->
         <div id="request-new-box" hidden>
-          <label><span id="request-name-label"></span>
-            <input id="request-name" type="text" maxlength="150" autocomplete="organization"></label>
-          <fieldset class="choices" id="request-services"></fieldset>
           <fieldset class="choices" id="request-access">
             <legend id="request-access-label"></legend>
             <label><input type="radio" name="request-access" value="Walk-in"> <span id="request-walkin-label"></span></label>
@@ -525,13 +540,15 @@
             <div class="sched-modal-card" id="request-schedule-card"></div>
           </div>
         </fieldset>
-        <label><span id="request-details-label"></span>
-          <textarea id="request-details" rows="4" maxlength="2000"></textarea></label>
-        <label><span id="request-person-label"></span>
-          <input id="request-person" type="text" maxlength="100" autocomplete="name"></label>
-        <label><span id="request-email-label"></span>
-          <input id="request-email" type="email" maxlength="254" autocomplete="email"></label>
-        <button class="button" id="request-send" type="submit"></button>
+        <div id="request-tail">
+          <label><span id="request-details-label"></span>
+            <textarea id="request-details" rows="4" maxlength="2000"></textarea></label>
+          <label><span id="request-person-label"></span>
+            <input id="request-person" type="text" maxlength="100" autocomplete="name"></label>
+          <label><span id="request-email-label"></span>
+            <input id="request-email" type="email" maxlength="254" autocomplete="email"></label>
+          <button class="button" id="request-send" type="submit"></button>
+        </div>
       </div>
       <p id="request-status" role="status"></p>
     </form>
@@ -558,7 +575,7 @@
       showing: 'Showing',
       changeServices: 'Change services',
       flyers: 'Flyers',
-      guide: 'Resource Guide',
+      guide: 'Community Resource Guide',
       events: 'Upcoming events',
       allAreas: 'Lehigh Valley',
       selectArea: 'Select an area',
@@ -567,16 +584,16 @@
       hint: 'All services are shown until you select the ones you want. Select services and an area to print all their information.',
       schedule: "This week's schedule",
       callFirst: 'No set hours (call first)',
-      orgColumn: 'Organization',
+      orgColumn: 'Service',
       orgColumnNote: 'Address, phone and requirements',
       website: 'Website',
-      requestTitle: 'Update/New Organization Request',
-      requestIntro: 'Is something out of date, or is an organization missing? Let us know. Please keep health and other private information out of the description.',
+      requestTitle: 'Update/New Service Request',
+      requestIntro: 'Is something out of date, or is a service missing? Let us know. Please keep health and other private information out of the description.',
       requestKindLabel: 'What would you like to do?',
-      requestNew: 'New organization',
-      requestUpdate: 'Update an organization',
-      requestPickOrg: 'Select an organization',
-      requestOrgName: 'Organization name',
+      requestNew: 'New service',
+      requestUpdate: 'Update a service',
+      requestPickOrg: 'Select a service',
+      requestOrgName: 'Service name',
       requestServices: 'Services',
       requestOther: 'Other',
       requestAccess: 'Walk-in or appointment',
@@ -648,7 +665,7 @@
       showing: 'Mostrando',
       changeServices: 'Cambiar servicios',
       flyers: 'Volantes',
-      guide: 'Guía de recursos',
+      guide: 'Guía de recursos comunitarios',
       events: 'Próximos eventos',
       allAreas: 'Lehigh Valley',
       selectArea: 'Seleccione un área',
@@ -657,16 +674,16 @@
       hint: 'Se muestran todos los servicios hasta que seleccione los que desea. Seleccione servicios y un área para imprimir toda su información.',
       schedule: 'Horario de esta semana',
       callFirst: 'Sin horario fijo (llame antes)',
-      orgColumn: 'Organización',
+      orgColumn: 'Servicio',
       orgColumnNote: 'Dirección, teléfono y requisitos',
       website: 'Sitio web',
-      requestTitle: 'Actualizar/Nueva organización',
-      requestIntro: '¿Hay algo desactualizado o falta una organización? Avísenos. No incluya información de salud ni otros datos privados en la descripción.',
+      requestTitle: 'Actualizar/Nuevo servicio',
+      requestIntro: '¿Hay algo desactualizado o falta un servicio? Avísenos. No incluya información de salud ni otros datos privados en la descripción.',
       requestKindLabel: '¿Qué desea hacer?',
-      requestNew: 'Organización nueva',
-      requestUpdate: 'Actualizar una organización',
-      requestPickOrg: 'Seleccione una organización',
-      requestOrgName: 'Nombre de la organización',
+      requestNew: 'Servicio nuevo',
+      requestUpdate: 'Actualizar un servicio',
+      requestPickOrg: 'Seleccione un servicio',
+      requestOrgName: 'Nombre del servicio',
       requestServices: 'Servicios',
       requestOther: 'Otro',
       requestAccess: 'Sin cita o con cita',
@@ -847,6 +864,9 @@
     byId('request-town-other-label').textContent = w.requestTownOtherLabel;
     byId('request-zip-label').textContent = w.requestZip;
     byId('request-phone-label').textContent = w.requestPhone;
+    byId('request-update-address-label').textContent = w.requestAddress;
+    byId('request-update-town-label').textContent = w.requestTown;
+    byId('request-update-phone-label').textContent = w.requestPhone;
     byId('request-schedule-label').textContent = w.requestSchedule;
     byId('request-schedule-hint').textContent = w.requestScheduleHint;
     byId('request-send').textContent = w.requestSend;
@@ -1227,7 +1247,7 @@
         row.entries.forEach(entry => {
           if (!entry.days[day]) return;
           html += '<div class="slot">' + (showService ? '<b>' + clean(serviceName(entry.service)) + '</b>' : '') +
-            '<span>' + clean(entry.days[day]) + '</span></div>';
+            '<span>' + clean(displayHours(entry.days[day])) + '</span></div>';
         });
         html += '</td>';
       });
@@ -1258,9 +1278,10 @@
 
   // Service checkboxes for a new organization: services on the page, plus Other.
   // Values stay in English; ticks are kept when the language changes.
-  function showRequestServices() {
+  // preset (optional): service names to tick, used when an org is chosen for an update
+  function showRequestServices(preset) {
     const box = byId('request-services');
-    const ticked = [...document.querySelectorAll('input[name="request-service"]:checked')].map(input => input.value);
+    const ticked = preset || [...document.querySelectorAll('input[name="request-service"]:checked')].map(input => input.value);
     const names = (pageData ? pageData.services.map(service => service.name) : []).concat('Other');
     let html = '<legend>' + clean(words[language].requestServices) + '</legend>';
     names.forEach(name => {
@@ -1327,14 +1348,35 @@
     if (m[3] === 'am' && h === 12) h = 0;
     return String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
   }
+  function addOneHour(hhmm) {
+    const p = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+    if (!p) return hhmm;
+    const h = (Number(p[1]) + 1) % 24;
+    return String(h).padStart(2, '0') + ':' + p[2];
+  }
   function parseHoursText(text) {
     const t = String(text || '').trim();
     if (!t || /closed/i.test(t)) return null;
     const parts = t.split(/\s*(?:–|—|-|to)\s*/i);
+    if (parts.length === 1) {   // a single time means a one hour block, e.g. 5 PM becomes 5 PM to 6 PM
+      const only = parseOneTime(parts[0]);
+      return only ? { open: only, close: addOneHour(only) } : null;
+    }
     if (parts.length !== 2) return null;
     const open = parseOneTime(parts[0]);
     const close = parseOneTime(parts[1]);
     return open && close ? { open: open, close: close } : null;
+  }
+  // Day hours for display: a lone time shows as a one hour block, everything else as written
+  function displayHours(text) {
+    const t = String(text || '').trim();
+    if (!t || /closed/i.test(t)) return text;
+    const parts = t.split(/\s*(?:–|—|-|to)\s*/i);
+    if (parts.length === 1) {
+      const only = parseOneTime(parts[0]);
+      if (only) return fmtTime(only) + '–' + fmtTime(addOneHour(only));
+    }
+    return text;
   }
 
   // The listed place for an organization, used to show its current hours when updating
@@ -1349,9 +1391,18 @@
   }
 
   // Loads the chosen organization's current weekly hours into the day grid for an update
+  // The services a listed organization is currently under
+  function orgServicesFor(org) {
+    if (!pageData || !org) return [];
+    return pageData.services
+      .filter(service => service.rows.some(place => String(place.org || '').trim() === org))
+      .map(service => service.name);
+  }
+
   function loadOrgSchedule() {
     resetSchedule();
-    const place = findPlaceByOrg(byId('request-org').value);
+    const org = byId('request-org').value;
+    const place = findPlaceByOrg(org);
     if (place && place.days) {
       SCHED_KEYS.forEach((key, i) => {
         const text = String(place.days[i] || '').trim();
@@ -1361,6 +1412,17 @@
         else scheduleRaw[key] = text;
       });
     }
+    showRequestServices(orgServicesFor(org));   // start from the services it has now
+    const curAddr = (place && place.address) || '';
+    const curTown = (place && place.area) || '';
+    let curStreet = curAddr;
+    if (curTown) {   // drop a trailing ", town" so the street field holds the street only
+      const esc = curTown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      curStreet = curAddr.replace(new RegExp(',\\s*' + esc + '\\s*$', 'i'), '').trim();
+    }
+    byId('request-update-address').value = curStreet;                        // street only, town split out
+    byId('request-update-town').value = curTown;                            // its town on file
+    byId('request-update-phone').value = (place && place.phone) || '';       // its phone on file, extension included
     showRequestFields();
     showRequestSchedule();
   }
@@ -1431,16 +1493,24 @@
   // Shows the fields for the chosen request type; nothing shows until one is picked
   function showRequestFields() {
     const kind = checkedValue('request-kind');
+    const orgPicked = kind === 'update' && byId('request-org').value;
     byId('request-fields').hidden = !kind;
     byId('request-org-box').hidden = kind !== 'update';
+    byId('request-name-box').hidden = kind !== 'new';
     byId('request-new-box').hidden = kind !== 'new';
+    // Services show for a new org, and for an update once an organization is chosen
+    byId('request-services').hidden = kind === 'new' ? false : !orgPicked;
+    // Address and phone editing show for an update once an organization is chosen
+    byId('request-update-box').hidden = !orgPicked;
+    // Update: the rest of the form (change box, name, email, send) stays hidden until a service is chosen
+    byId('request-tail').hidden = kind === 'new' ? false : !orgPicked;
     byId('request-details-label').textContent = kind === 'new' ? words[language].requestDescription : words[language].requestChange;
     const sched = byId('request-schedule');
     if (kind === 'new') {
       sched.hidden = false;
       byId('request-schedule-hint').textContent = words[language].requestScheduleHint;
     } else if (kind === 'update') {
-      sched.hidden = !byId('request-org').value;   // shows once an organization is chosen
+      sched.hidden = !orgPicked;   // shows once an organization is chosen
       byId('request-schedule-hint').textContent = words[language].requestScheduleUpdateHint;
     } else {
       sched.hidden = true;
@@ -1477,6 +1547,9 @@
     const town = townPick === '__other__' ? byId('request-town-other').value.trim() : townPick;
     const zip = byId('request-zip').value.trim();
     const phone = byId('request-phone').value.trim();
+    const updateAddress = byId('request-update-address').value.trim();
+    const updateTown = byId('request-update-town').value.trim();
+    const updatePhone = byId('request-update-phone').value.trim();
     const schedule = {};
     let openDays = 0;
     SCHED_KEYS.forEach(day => {
@@ -1492,7 +1565,8 @@
     if (!complete) { status.textContent = w.requestMissing; return; }
     if (!EMAIL_PATTERN.test(email)) { status.textContent = w.requestBadEmail; return; }
     if (kind === 'new' && !/^\d{5}(-\d{4})?$/.test(zip)) { status.textContent = w.requestBadZip; return; }
-    if (phone && (phone.match(/\d/g) || []).length < 7) { status.textContent = w.requestBadPhone; return; }
+    const phoneCheck = kind === 'update' ? updatePhone : phone;
+    if (phoneCheck && (phoneCheck.match(/\d/g) || []).length < 7) { status.textContent = w.requestBadPhone; return; }
     const button = byId('request-send');
     button.disabled = true;
     status.textContent = w.requestSending;
@@ -1502,7 +1576,7 @@
         request.services = services; request.access = access;
         request.address = zip ? address + ' ' + zip : address; request.town = town; request.phone = phone; request.schedule = schedule;
       }
-      if (kind === 'update') { request.schedule = schedule; }
+      if (kind === 'update') { request.schedule = schedule; request.services = services; request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
       const result = await askServer('submitRequest', request);
       byId('request-form').reset();
       lastRequestKind = '';
@@ -1914,20 +1988,26 @@
   // Request type: a second tap on the chosen type clears it, so the user can back
   // out; switching type keeps whatever was already typed (hidden fields hold their values)
   let lastRequestKind = '';
-  document.querySelectorAll('input[name="request-kind"]').forEach(radio => radio.addEventListener('click', () => {
-    if (radio.value === lastRequestKind) {
-      radio.checked = false;
-      lastRequestKind = '';
-      showRequestFields();
-      showRequestSchedule();
-      return;
-    }
-    const switching = lastRequestKind && lastRequestKind !== radio.value;
-    lastRequestKind = radio.value;
-    if (switching) resetSchedule();
-    if (radio.value === 'update') loadOrgSchedule();
+  function applyRequestKind() {
+    const kind = checkedValue('request-kind');
+    const switching = lastRequestKind && lastRequestKind !== kind;
+    lastRequestKind = kind;
+    if (switching) resetSchedule();   // the two types keep separate schedules
+    if (kind === 'update') loadOrgSchedule();
     else { showRequestFields(); showRequestSchedule(); }
-  }));
+  }
+  document.querySelectorAll('input[name="request-kind"]').forEach(radio => {
+    radio.addEventListener('change', applyRequestKind);
+    // A second tap on the chosen type clears it, so the user can back out
+    radio.addEventListener('click', () => {
+      if (radio.checked && radio.value === lastRequestKind) {
+        radio.checked = false;
+        lastRequestKind = '';
+        showRequestFields();
+        showRequestSchedule();
+      }
+    });
+  });
   byId('request-org').addEventListener('change', loadOrgSchedule);
   byId('request-town').addEventListener('change', toggleTownOther);
   byId('request-schedule-days').addEventListener('click', e => {
