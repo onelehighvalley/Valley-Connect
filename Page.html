@@ -10,24 +10,27 @@
   :root {
     color-scheme: light dark;
     --blue: #16365F;                            /* One Lehigh Valley navy */
-    --light-blue: light-dark(#DCE8F5, #1f3a57);
+    --light-blue: light-dark(#DCE8F5, #262d36);
     --yellow: #F2941E;                          /* One Lehigh Valley orange (the sun) */
-    --page: light-dark(#f6f8fb, #0e1824);
-    --box: light-dark(#ffffff, #16263a);
+    --page: light-dark(#f6f8fb, #12151b);
+    --box: light-dark(#ffffff, #1b2028);
     --text: light-dark(#14212f, #e9f0f7);
     --gray: light-dark(#4d5d6e, #a9b9ca);
-    --border: light-dark(#d5dfea, #2a4462);
+    --border: light-dark(#d5dfea, #3c444f);
     --today: light-dark(#ffe8ce, #3a2a12);
-    --line: light-dark(#8fa6be, #56759a);      /* calendar grid lines */
-    --stripe: light-dark(#f3f7fb, #16273b);    /* alternate day rows */
+    --line: light-dark(#8fa6be, #5a6675);      /* calendar grid lines */
+    --stripe: light-dark(#f3f7fb, #1f252e);    /* alternate day rows */
     /* Selected-day highlight: a green, kept distinct from the navy buttons and
        the peach "today" tint, and readable in both light and dark mode. */
-    --sel: light-dark(#157347, #1f8a51);       /* selected-day heading fill */
+    --sel: light-dark(#157347, #1b7e4b);       /* selected-day heading fill */
     --sel-soft: light-dark(#dff3e6, #15351f);  /* selected-day cells fill */
     --sel-line: light-dark(#157347, #45c586);  /* selected-day ring / underline */
     /* Navy as an icon / outline / border color on a surface: stays navy in light
        mode, but lightens in dark mode so it doesn't vanish against the dark box. */
-    --accent: light-dark(#16365F, #a9c8ea);
+    --accent: light-dark(#16365F, #8fa3b8);
+    /* Soft lift under each section card, so sections read as panels on the page.
+       Near invisible in dark mode, where the border alone separates the cards. */
+    --card-shadow: 0 1px 2px rgba(16,32,64,.05), 0 6px 18px rgba(16,32,64,.06);
   }
   :root[data-theme=light] { color-scheme: light; }
   :root[data-theme=dark] { color-scheme: dark; }
@@ -35,19 +38,26 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: var(--page);
+    /* Faint neutral dot grid so the page is not a flat sheet. No color cast.
+       Dropped for print (the print block resets background to a flat white). */
+    background-color: var(--page);
+    background-image:
+      radial-gradient(circle at 1px 1px, light-dark(rgba(22,54,95,.05), rgba(233,240,247,.05)) 1px, transparent 0);
+    background-size: 22px 22px;
+    background-repeat: repeat;
     color: var(--text);
     font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; /* system font stack */
   }
   .container { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
 
-  header { background: var(--blue); color: #fff; padding: 10px 0 10px; }
+  header { background: light-dark(var(--blue), #1b2028); color: #fff; padding: 10px 0 10px; }
   .logo { display: block; width: 56px; height: 56px; margin: 0; background: #fff; border-radius: 50%; padding: 6px; box-sizing: border-box; grid-area: logo; justify-self: end; }
   header h1 { font-size: 24px; line-height: 1.1; margin: 0 0 4px; }
   header p { margin: 4px 0; color: #d9e6f3; }
   header p.emergency {
     display: inline-block; margin: 0; padding: 6px 12px; border-radius: 8px;
-    background: #fff; color: #9b1c1c; font-weight: bold;
+    background: light-dark(#fdecec, #3a1c1c); color: light-dark(#9b1c1c, #f3b7b7); font-weight: bold;
+    border: 1px solid light-dark(#f0c7c7, #5a2a2a);
   }
   header p.emergency a { color: inherit; }
   /* Header grid: the title sits on the left, the logo and language toggle stack on
@@ -59,16 +69,17 @@
   /* 911 and 211 signs sit side by side on one row under the header */
   .help-row { grid-area: call; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 
-  .language { display: flex; border: 2px solid #fff; border-radius: 999px; overflow: hidden; grid-area: lang; justify-self: end; }
+  .language { display: flex; border: 2px solid var(--accent); border-radius: 999px; overflow: hidden; grid-area: lang; justify-self: end; }
   .language button {
-    border: 0; background: none; color: #fff; font: inherit; font-weight: bold;
+    border: 0; background: none; color: var(--accent); font: inherit; font-weight: bold;
     padding: 8px 16px; min-height: 44px; cursor: pointer;
   }
-  .language button.selected { background: #fff; color: var(--blue); }
+  .language button.selected { background: var(--blue); color: #fff; }
 
   .call-211 {
     display: inline-block; padding: 6px 12px; border-radius: 8px;
     background: var(--yellow); color: #2a1a00; font-weight: bold;
+    border: 1px solid #a8630f;
   }
   .call-211 a { color: inherit; }
 
@@ -100,6 +111,11 @@
   .schedule-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 12px; }
   .schedule-tools .today-button { margin: 0; }
   .schedule-tools .zoom { margin-left: 0; } /* Zoom sits right beside Share */
+  .schedule-tools .print-wrap { margin-left: auto; display: flex; align-items: center; gap: 10px; } /* Print sits at the far right, above the Sunday column */
+  .print-help-intro { margin: 0 0 10px; }
+  .print-help-list { margin: 0 0 12px; padding-left: 20px; }
+  .print-help-list li { margin-bottom: 6px; }
+  .print-help-note { margin: 0 0 14px; color: #555; }
   .zoom { display: inline-flex; align-items: center; gap: 6px; }
   .zoom-label { font-size: 13px; color: var(--gray); }
   .zoom-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 2px solid var(--accent); background: var(--box); color: var(--accent); border-radius: 50%; font-size: 22px; font-weight: bold; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
@@ -137,7 +153,7 @@
   .button.outline:hover { background: var(--light-blue); }
   .share { margin-left: 0; } /* Share sits right beside the Open today button, not pushed to the far end */
   .button[hidden] { display: none; }
-  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #pick-hint { color: var(--gray); font-size: 14px; margin: 0 0 6px; }
   #message { color: var(--gray); font-size: 15px; margin: 0; }
   #message:empty { display: none; }
@@ -271,10 +287,10 @@
   .contact { color: var(--gray); font-size: 15px; margin: 4px 0 0; }
   .contact a { color: inherit; }
 
-  .item { margin: 28px 0; }
+  .item { margin: 20px 0; background: var(--box); border: 1px solid var(--border); border-radius: 14px; padding: 18px 18px 20px; box-shadow: var(--card-shadow); }
 
   /* Request form */
-  .request { border-top: 2px solid var(--line); padding-top: 20px; scroll-margin-top: 180px; }
+  .request { scroll-margin-top: 180px; }
   #request-title { scroll-margin-top: 180px; }
   .request fieldset { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
   .request label { display: block; margin: 0 0 12px; }
@@ -307,7 +323,7 @@
   .sched-modal-actions .sched-edit-clear { background: #eef1f4; color: #1F4E79; }
   .request-extra { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   #request-status { min-height: 1.5em; margin: 8px 0 0; }
-  .item h2 { font-size: 24px; margin: 0 0 12px; }
+  .item h2 { font-size: 23px; margin: 0 0 14px; padding-left: 12px; border-left: 4px solid var(--border); line-height: 1.25; }
   .item h3 { font-size: 20px; margin: 0 0 10px; }
   .item img { display: block; width: 100%; height: auto; margin-bottom: 12px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
   /* Heading line (title) on the left, Zoom buttons on the right. Used by the
@@ -341,17 +357,17 @@
   /* Print styles */
   @media print {
     :root { color-scheme: light; } /* force light colors on paper */
-    .request, .language, .picker, .today-button, .link-button, .zoom, #message, footer, .download, .loading { display: none !important; }
+    .request, .language, .picker, .today-button, .link-button, .zoom, .share, .print-schedule, #message, footer, .download, .loading { display: none !important; }
     .calendar { zoom: 1 !important; } /* on-screen zoom never affects the printed page */
     body { background: #fff; color: #000; font-size: 11pt; }
-    header { background: #fff; color: #000; padding: 0 0 6pt; }
+    header { background: #fff; color: #000; padding: 0 0 6pt; border-bottom: 0; }
     header h1 { font-size: 20pt; }
     header p { color: #000; }
     header p.emergency { margin: 2pt 0 0; padding: 0; color: #000; }
     header p.emergency a { text-decoration: none; }
     .call-211 { background: none; padding: 0; margin: 0; }
     .container { max-width: none; padding: 0; }
-    .item { margin: 0; page-break-before: always; }
+    .item { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; page-break-before: always; }
     .item:first-child { page-break-before: auto; }
     .item img { border: 0; }
 
@@ -379,7 +395,7 @@
     .calendar tbody tr:nth-child(even) td, .calendar tbody tr:nth-child(even) th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .slot b, .slot span { display: inline; }
     .slot span::before { content: " "; }
-    .item h2 { font-size: 13pt; margin: 6pt 0 4pt; }
+    .item h2 { font-size: 13pt; margin: 6pt 0 4pt; padding-left: 0; border-left: 0; }
     .service { margin-bottom: 6pt; }
     .service h3 { font-size: 10pt; padding: 2pt 6pt; }
     .place { padding: 3pt 6pt; font-size: 8pt; }
@@ -503,7 +519,10 @@
         <label id="request-name-box" hidden><span id="request-name-label"></span>
           <input id="request-name" type="text" maxlength="150" autocomplete="organization"></label>
         <!-- Services offered: shown for a new organization and when updating one -->
-        <fieldset class="choices" id="request-services" hidden></fieldset>
+        <p id="request-services-note" class="sched-hint" hidden></p>
+        <p id="request-service-why" hidden><button type="button" class="link-button" id="request-service-why-btn"></button></p>
+        <fieldset class="choices" id="request-services" aria-describedby="request-services-note" hidden></fieldset>
+        <p id="request-service-intent" class="sched-hint" aria-live="polite" hidden></p>
         <!-- Update: current address, town and phone on file, prefilled and editable -->
         <div id="request-update-box" hidden>
           <label><span id="request-update-address-label"></span>
@@ -558,6 +577,26 @@
 
 <footer class="container">One Lehigh Valley</footer>
 
+<div id="print-help" class="sched-modal" role="dialog" aria-modal="true" aria-labelledby="print-help-title" hidden>
+  <div class="sched-modal-card">
+    <div class="sched-edit-head" id="print-help-title"></div>
+    <div id="print-help-body"></div>
+    <div class="sched-modal-actions">
+      <button class="button" id="print-help-close"></button>
+    </div>
+  </div>
+</div>
+
+<div id="service-rule" class="sched-modal" role="dialog" aria-modal="true" aria-labelledby="service-rule-title" hidden>
+  <div class="sched-modal-card">
+    <div class="sched-edit-head" id="service-rule-title"></div>
+    <div id="service-rule-body"></div>
+    <div class="sched-modal-actions">
+      <button class="button" id="service-rule-close"></button>
+    </div>
+  </div>
+</div>
+
 <!-- pdf.js: renders PDF pages to images -->
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script>
@@ -595,6 +634,13 @@
       requestPickOrg: 'Select a service',
       requestOrgName: 'Service name',
       requestServices: 'Services',
+      requestServicesNote: 'Select the one service this request is about. The services this organization has now are marked current, so you can see them, and only the one you select is affected.',
+      requestServiceCurrent: '(current)',
+      serviceRuleWhy: 'Why only one service?',
+      serviceRuleTitle: 'One service per request',
+      serviceRuleBody: 'Each request changes one service at a time, so the other services this organization offers are never changed by accident. To change another service, send a separate request. You can also add a service this organization does not offer yet: pick one that is not marked current, and it will be added as a new service.',
+      serviceIntentUpdate: 'You are updating a service this organization already offers.',
+      serviceIntentAdd: 'You are adding a new service to this organization.',
       requestOther: 'Other',
       requestAccess: 'Walk-in or appointment',
       requestWalkIn: 'Walk-in',
@@ -630,6 +676,11 @@
       requestFailed: 'Could not send. Please try again in a minute.',
       requestPreview: 'Preview only: nothing was sent.',
       print: 'Print schedule',
+      printTitle: 'What you can print',
+      printIntro: 'Select what you want to print:',
+      printFlyersItem: 'Event flyers',
+      printScheduleNote: 'For the weekly schedule, select a service or all services, and an area or all areas.',
+      printClose: 'Close',
       printFlyer: 'Print flyer',
       printFlyers: 'Print flyers',
       printGuide: 'Print guide',
@@ -685,6 +736,13 @@
       requestPickOrg: 'Seleccione un servicio',
       requestOrgName: 'Nombre del servicio',
       requestServices: 'Servicios',
+      requestServicesNote: 'Seleccione el único servicio que trata esta solicitud. Los servicios que esta organización tiene ahora están marcados como actuales, para que pueda verlos, y solo cambia el que seleccione.',
+      requestServiceCurrent: '(actual)',
+      serviceRuleWhy: '¿Por qué un solo servicio?',
+      serviceRuleTitle: 'Un servicio por solicitud',
+      serviceRuleBody: 'Cada solicitud cambia un solo servicio a la vez, para que los demás servicios de esta organización nunca cambien por error. Para cambiar otro servicio, envíe una solicitud aparte. También puede agregar un servicio que esta organización todavía no ofrece: elija uno que no esté marcado como actual y se agregará como un servicio nuevo.',
+      serviceIntentUpdate: 'Está actualizando un servicio que esta organización ya ofrece.',
+      serviceIntentAdd: 'Está agregando un servicio nuevo a esta organización.',
       requestOther: 'Otro',
       requestAccess: 'Sin cita o con cita',
       requestWalkIn: 'Sin cita',
@@ -720,6 +778,11 @@
       requestFailed: 'No se pudo enviar. Intente de nuevo en un minuto.',
       requestPreview: 'Solo vista previa: no se envió nada.',
       print: 'Imprimir horario',
+      printTitle: 'Qué puede imprimir',
+      printIntro: 'Seleccione lo que desea imprimir:',
+      printFlyersItem: 'Volantes de eventos',
+      printScheduleNote: 'Para el horario semanal, seleccione un servicio o todos los servicios, y un área o todas las áreas.',
+      printClose: 'Cerrar',
       printFlyer: 'Imprimir folleto',
       printFlyers: 'Imprimir folletos',
       printGuide: 'Imprimir guía',
@@ -1174,7 +1237,9 @@
       '<button class="button outline share" id="share-button">' + clean(w.share) + '</button>' +
       '<span class="zoom"><span class="zoom-label">' + clean(w.zoom) + '</span>' +
       '<button class="zoom-btn" id="zoom-out" aria-label="' + clean(w.zoomOut) + '">−</button>' +
-      '<button class="zoom-btn" id="zoom-in" aria-label="' + clean(w.zoomIn) + '">+</button></span></div>' +
+      '<button class="zoom-btn" id="zoom-in" aria-label="' + clean(w.zoomIn) + '">+</button></span>' +
+      '<span class="print-wrap">' +
+      '<button class="button print-schedule" id="print-schedule">' + clean(w.print) + '</button></span></div>' +
       '<p class="day-hint">' + clean(w.tapDay) + '</p>';
 
     // No town selected: group places by town
@@ -1276,18 +1341,25 @@
     if (select.value !== current) select.value = '';
   }
 
-  // Service checkboxes for a new organization: services on the page, plus Other.
-  // Values stay in English; ticks are kept when the language changes.
-  // preset (optional): service names to tick, used when an org is chosen for an update
-  function showRequestServices(preset) {
+  // Service radios: every service on the page, plus Other. Only one can be chosen,
+  // so a request never changes an organization's other services by accident.
+  // Values stay in English; the choice is kept when the language changes.
+  // current (optional): the org's current services, passed when an org is chosen for an
+  // update. They are tagged "(current)" so the sender can see what it offers, and the
+  // choice is reset (a new org has different services). Called with no argument elsewhere,
+  // the existing choice is kept across a language change.
+  function showRequestServices(current) {
     const box = byId('request-services');
-    const ticked = preset || [...document.querySelectorAll('input[name="request-service"]:checked')].map(input => input.value);
+    const picked = current ? '' : checkedValue('request-service');
+    const currentList = current || [];
     const names = (pageData ? pageData.services.map(service => service.name) : []).concat('Other');
     let html = '<legend>' + clean(words[language].requestServices) + '</legend>';
     names.forEach(name => {
-      const label = name === 'Other' ? words[language].requestOther : serviceName(name);
-      html += '<label><input type="checkbox" name="request-service" value="' + clean(name) + '"' +
-        (ticked.includes(name) ? ' checked' : '') + '> <span>' + clean(label) + '</span></label>';
+      const base = name === 'Other' ? words[language].requestOther : serviceName(name);
+      const label = (name !== 'Other' && currentList.includes(name))
+        ? base + ' ' + words[language].requestServiceCurrent : base;
+      html += '<label><input type="radio" name="request-service" value="' + clean(name) + '"' +
+        (picked === name ? ' checked' : '') + '> <span>' + clean(label) + '</span></label>';
     });
     box.innerHTML = html;
   }
@@ -1500,6 +1572,19 @@
     byId('request-new-box').hidden = kind !== 'new';
     // Services show for a new org, and for an update once an organization is chosen
     byId('request-services').hidden = kind === 'new' ? false : !orgPicked;
+    // The note explains the one service per update rule; it shows only on an update
+    const servicesNote = byId('request-services-note');
+    servicesNote.textContent = words[language].requestServicesNote;
+    servicesNote.hidden = !(kind === 'update' && orgPicked);
+    // Why one service link and the adding vs updating line, shown only on an update
+    byId('request-service-why-btn').textContent = words[language].serviceRuleWhy;
+    byId('request-service-why').hidden = !(kind === 'update' && orgPicked);
+    if (kind === 'update' && orgPicked) {
+      updateServiceIntent();
+      if (!serviceRuleShown) { serviceRuleShown = true; openServiceRule(); }
+    } else {
+      byId('request-service-intent').hidden = true;
+    }
     // Address and phone editing show for an update once an organization is chosen
     byId('request-update-box').hidden = !orgPicked;
     // Update: the rest of the form (change box, name, email, send) stays hidden until a service is chosen
@@ -1748,19 +1833,13 @@
   // Print shows when there is something to print: the weekly schedule (with a
   // service and an area chosen), or a flyer, event or the Resource Guide.
   function showPrintButton() {
-    const areaPicked = !anyArea() || byId('area-box').hidden;
-    // Count only services present in the selected area
-    const inThisArea = pageData.services.filter(service => service.rows.some(inArea)).map(service => service.name);
-    const servicePicked = pickedServices.some(name => inThisArea.includes(name));
-    const scheduleReady = servicePicked && areaPicked && showSchedule;
+    // The weekly schedule has its own Print button in the schedule tools row,
+    // so the toolbar button covers only the Resource Guide and flyers.
     const fileShown = showGuide || pickedFiles.length > 0;
     const button = byId('print-button');
-    button.hidden = !(scheduleReady || fileShown);
-    // The label names whatever is on screen, so it works for the schedule, the
-    // Resource Guide and flyers alike (not only the schedule).
+    button.hidden = !fileShown;
     const w = words[language];
-    button.textContent = showSchedule ? w.print
-      : showGuide ? w.printGuide
+    button.textContent = showGuide ? w.printGuide
       : pickedFiles.length > 1 ? w.printFlyers
       : w.printFlyer;
   }
@@ -1827,6 +1906,11 @@
     const zoomIn = byId('zoom-in');
     if (zoomOut) zoomOut.addEventListener('click', () => zoomCalendar(-0.2));
     if (zoomIn) zoomIn.addEventListener('click', () => zoomCalendar(0.2));
+    const printSchedule = byId('print-schedule');
+    if (printSchedule) printSchedule.addEventListener('click', () => {
+      const picked = pickedServices.length > 0 || pickedAreas.length > 0 || pickedRegions.length > 0;
+      if (picked) printCurrent(); else openPrintHelp();
+    });
     fitCalendar(); // readable size on load; the Zoom buttons enlarge it after
     if (showSchedule) { wireDaySelect(); applyDaySelection(); } // tap a day to highlight it
 
@@ -1947,14 +2031,80 @@
         img.addEventListener('error', done, { once: true });
       })));
   }
-  byId('print-button').addEventListener('click', async () => {
+  async function printCurrent() {
     toggleMenu(null, false);
     // Print whatever is already on screen (schedule, Resource Guide or flyers);
     // don't re-fetch, or the flyer images would reload and print blank.
     await currentRender;        // let the flyers finish loading first
     await resultsImagesReady(); // then wait for their images to decode
     window.print();
-  });
+  }
+  byId('print-button').addEventListener('click', printCurrent);
+
+  // Keeps keyboard focus inside an open modal: Tab loops back to its one button
+  function trapToButton(modalId, btnId, e) {
+    if (e.key !== 'Tab' || byId(modalId).hidden) return;
+    e.preventDefault();
+    byId(btnId).focus();
+  }
+
+  // Print help: shown when the schedule Print is pressed before anything is chosen
+  let printHelpOpener = null;
+  function openPrintHelp() {
+    const w = words[language];
+    byId('print-help-title').textContent = w.printTitle;
+    byId('print-help-close').textContent = w.printClose;
+    byId('print-help-body').innerHTML =
+      '<p class="print-help-intro">' + clean(w.printIntro) + '</p>' +
+      '<ul class="print-help-list"><li>' + clean(w.guide) + '</li><li>' +
+      clean(w.printFlyersItem) + '</li><li>' + clean(w.scheduleButton) + '</li></ul>' +
+      '<p class="print-help-note">' + clean(w.printScheduleNote) + '</p>';
+    printHelpOpener = document.activeElement;
+    byId('print-help').hidden = false;
+    byId('print-help-close').focus({ preventScroll: true });
+  }
+  function closePrintHelp() {
+    if (byId('print-help').hidden) return;
+    byId('print-help').hidden = true;
+    if (printHelpOpener && printHelpOpener.focus) printHelpOpener.focus();
+  }
+  byId('print-help-close').addEventListener('click', closePrintHelp);
+  byId('print-help').addEventListener('click', e => { if (e.target === byId('print-help')) closePrintHelp(); });
+  byId('print-help').addEventListener('keydown', e => trapToButton('print-help', 'print-help-close', e));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePrintHelp(); closeServiceRule(); } });
+
+  let serviceRuleShown = false;
+  let serviceRuleOpener = null;
+  function openServiceRule() {
+    const w = words[language];
+    byId('service-rule-title').textContent = w.serviceRuleTitle;
+    byId('service-rule-close').textContent = w.printClose;
+    byId('service-rule-body').innerHTML = '<p>' + clean(w.serviceRuleBody) + '</p>';
+    serviceRuleOpener = document.activeElement;
+    byId('service-rule').hidden = false;
+    byId('service-rule-close').focus({ preventScroll: true });
+  }
+  function closeServiceRule() {
+    if (byId('service-rule').hidden) return;
+    byId('service-rule').hidden = true;
+    if (serviceRuleOpener && serviceRuleOpener.focus) serviceRuleOpener.focus();
+  }
+  byId('service-rule-close').addEventListener('click', closeServiceRule);
+  byId('service-rule').addEventListener('click', e => { if (e.target === byId('service-rule')) closeServiceRule(); });
+  byId('service-rule').addEventListener('keydown', e => trapToButton('service-rule', 'service-rule-close', e));
+  byId('request-service-why-btn').addEventListener('click', openServiceRule);
+  byId('request-services').addEventListener('change', updateServiceIntent);
+
+  function updateServiceIntent() {
+    const line = byId('request-service-intent');
+    const kind = checkedValue('request-kind');
+    const org = byId('request-org').value;
+    const picked = checkedValue('request-service');
+    if (kind !== 'update' || !org || !picked) { line.hidden = true; return; }
+    const w = words[language];
+    line.textContent = orgServicesFor(org).indexOf(picked) >= 0 ? w.serviceIntentUpdate : w.serviceIntentAdd;
+    line.hidden = false;
+  }
 
   // Share: the phone's share sheet when available, otherwise copy the link
   async function shareApp() {
