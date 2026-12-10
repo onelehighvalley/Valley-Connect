@@ -69,12 +69,12 @@
   /* 911 and 211 signs sit side by side on one row under the header */
   .help-row { grid-area: call; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 
-  .language { display: flex; border: 2px solid var(--accent); border-radius: 999px; overflow: hidden; grid-area: lang; justify-self: end; }
+  .language { display: flex; border: 2px solid rgba(255,255,255,.55); border-radius: 999px; overflow: hidden; grid-area: lang; justify-self: end; }
   .language button {
-    border: 0; background: none; color: var(--accent); font: inherit; font-weight: bold;
+    border: 0; background: none; color: #fff; font: inherit; font-weight: bold;
     padding: 8px 16px; min-height: 44px; cursor: pointer;
   }
-  .language button.selected { background: var(--blue); color: #fff; }
+  .language button.selected { background: #fff; color: var(--blue); }
 
   .call-211 {
     display: inline-block; padding: 6px 12px; border-radius: 8px;
