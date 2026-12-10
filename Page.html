@@ -314,6 +314,22 @@
   .request .sched-day-btn.is-closed .sched-day-state { opacity: 0.6; }
   .sched-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
   .sched-modal[hidden] { display: none; }
+  /* Service name button in the schedule and its details popup */
+  .org-open { all: unset; cursor: pointer; color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 3px; }
+  .org-open:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .org-modal .sched-modal-card { max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; background: var(--box); color: var(--text); border: 1px solid var(--border); }
+  .org-modal-head { display: flex; align-items: flex-start; gap: 10px; }
+  .org-modal-head h2 { flex: 1 1 auto; margin: 0; font-size: 1.25em; line-height: 1.3; }
+  .org-modal-x { flex: none; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 50%; background: var(--box); color: var(--text); font-size: 24px; line-height: 1; cursor: pointer; }
+  .org-modal p { margin: 6px 0 0; }
+  .org-modal .where { color: var(--gray); }
+  .org-modal .where a { color: var(--text); }
+  .org-place { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .org-place h3 { margin: 12px 0 6px; font-size: 1em; }
+  .org-services { list-style: none; margin: 0; padding: 0; }
+  .org-services > li { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); }
+  .org-hours { margin: 4px 0 0; padding-left: 18px; }
+  .org-services .needs { font-size: 14px; color: var(--gray); }
   .sched-modal-card { width: 100%; max-width: 360px; background: #fff; color: #1b1b1b; border-radius: 14px; padding: 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); }
   .sched-modal-card .sched-edit-head { font-weight: 700; font-size: 1.1em; margin-bottom: 14px; }
   .sched-modal-card label { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -357,6 +373,8 @@
   /* Print styles */
   @media print {
     :root { color-scheme: light; } /* force light colors on paper */
+    .org-modal { display: none !important; }
+    .org-open { text-decoration: none; }
     .request, .language, .picker, .today-button, .link-button, .zoom, .share, .print-schedule, #message, footer, .download, .loading { display: none !important; }
     .calendar { zoom: 1 !important; } /* on-screen zoom never affects the printed page */
     body { background: #fff; color: #000; font-size: 11pt; }
@@ -597,6 +615,19 @@
   </div>
 </div>
 
+<div id="org-details" class="sched-modal org-modal" role="dialog" aria-modal="true" aria-labelledby="org-details-title" hidden>
+  <div class="sched-modal-card" id="org-details-card">
+    <div class="org-modal-head">
+      <h2 id="org-details-title"></h2>
+      <button type="button" class="org-modal-x" id="org-details-x"></button>
+    </div>
+    <div id="org-details-body"></div>
+    <div class="sched-modal-actions">
+      <button class="button" id="org-details-close"></button>
+    </div>
+  </div>
+</div>
+
 <!-- pdf.js: renders PDF pages to images -->
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script>
@@ -693,6 +724,8 @@
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
       tapDay: 'Tap a day to highlight it. Swipe sideways to see the other days.',
+      tapName: 'Tap a name to see all its services and hours.',
+      servicesAndHours: 'Services and hours',
       nothingToday: 'Nothing listed for today.',
       nothingPicked: 'Nothing selected yet. Turn on Weekly schedule or select a flyer.',
       couldNotLoad: 'Could not load this flyer.',
@@ -795,6 +828,8 @@
       zoomIn: 'Acercar',
       zoomOut: 'Alejar',
       tapDay: 'Toca un día para resaltarlo. Desliza de lado para ver los demás días.',
+      tapName: 'Toca un nombre para ver todos sus servicios y horarios.',
+      servicesAndHours: 'Servicios y horarios',
       nothingToday: 'No hay nada para hoy.',
       nothingPicked: 'No ha seleccionado nada. Active el Horario semanal o seleccione un volante.',
       couldNotLoad: 'No se pudo abrir este volante.',
@@ -1240,7 +1275,7 @@
       '<button class="zoom-btn" id="zoom-in" aria-label="' + clean(w.zoomIn) + '">+</button></span>' +
       '<span class="print-wrap">' +
       '<button class="button print-schedule" id="print-schedule">' + clean(w.print) + '</button></span></div>' +
-      '<p class="day-hint">' + clean(w.tapDay) + '</p>';
+      '<p class="day-hint">' + clean(w.tapDay) + ' ' + clean(w.tapName) + '</p>';
 
     // No town selected: group places by town
     const areaOf = place => placeAreas(place).join(', ');
@@ -1298,7 +1333,8 @@
     const showService = services.length > 1;
     list.forEach(row => {
       const place = row.place;
-      html += '<tr><th class="org-cell"><b>' + clean(place.org) + '</b>';
+      html += '<tr><th class="org-cell"><button type="button" class="org-open" aria-haspopup="dialog" data-org="' +
+        clean(String(place.org || '').trim()) + '"><b>' + clean(place.org) + '</b></button>';
       if (row.about) html += '<p>' + clean(row.about) + '</p>';
       const links = contactLinks(place);
       if (links.length) html += '<p class="where">' + links.join('<br>') + '</p>';
@@ -2093,6 +2129,85 @@
   byId('service-rule').addEventListener('click', e => { if (e.target === byId('service-rule')) closeServiceRule(); });
   byId('service-rule').addEventListener('keydown', e => trapToButton('service-rule', 'service-rule-close', e));
   byId('request-service-why-btn').addEventListener('click', openServiceRule);
+
+  // Service details popup: every service a name offers, its days and hours, address, phone and notes
+  let orgDetailsOpener = null;
+  function orgDetailsHtml(org) {
+    const w = words[language];
+    const places = new Map();
+    pageData.services.forEach(service => service.rows.forEach(place => {
+      if (String(place.org || '').trim() !== org) return;
+      const key = [place.address, place.phone].map(v => String(v || '').trim()).join('|');
+      if (!places.has(key)) places.set(key, { place: place, services: [], about: '', website: '', who: [] });
+      const entry = places.get(key);
+      entry.services.push({ name: service.name, days: place.days || [], notes: String(place.notes || '').trim() });
+      if (!entry.about && place.about) entry.about = String(place.about);
+      const site = String(place.website || '').trim();
+      if (!entry.website && /^https?:\/\//i.test(site)) entry.website = site;
+      if (typeof whoKeys === 'function') whoKeys(place.who).forEach(k => { if (!entry.who.includes(k)) entry.who.push(k); });
+    }));
+    let html = '';
+    places.forEach(entry => {
+      html += '<section class="org-place">';
+      if (entry.who.length && typeof whoHtml === 'function') html += whoHtml(entry.who);
+      if (entry.about) html += '<p>' + clean(entry.about) + '</p>';
+      const links = contactLinks(entry.place);
+      if (entry.website) links.push('<a href="' + clean(entry.website) + '" target="_blank" rel="noopener">' + clean(w.website) + '</a>');
+      if (links.length) html += '<p class="where">' + links.join('<br>') + '</p>';
+      else if (placeAreas(entry.place).length) html += '<p class="where">' + clean(placeAreas(entry.place).join(', ')) + '</p>';
+      html += '<h3>' + clean(w.servicesAndHours) + '</h3><ul class="org-services">';
+      entry.services.forEach(item => {
+        const lines = hoursLines(item.days.map(time => time ? displayHours(time) : time));
+        html += '<li><b>' + clean(serviceName(item.name)) + '</b>';
+        if (lines.length) html += '<ul class="org-hours">' + lines.map(line => '<li>' + clean(line) + '</li>').join('') + '</ul>';
+        else html += '<p>' + clean(w.callFirst) + '</p>';
+        if (item.notes) html += '<p class="needs">' + clean(item.notes) + '</p>';
+        html += '</li>';
+      });
+      html += '</ul></section>';
+    });
+    return html;
+  }
+  function openOrgDetails(org, opener) {
+    if (!pageData || !org) return;
+    const w = words[language];
+    byId('org-details-title').textContent = org;
+    byId('org-details-x').textContent = '×';
+    byId('org-details-x').setAttribute('aria-label', w.printClose);
+    byId('org-details-close').textContent = w.printClose;
+    byId('org-details-body').innerHTML = orgDetailsHtml(org);
+    orgDetailsOpener = opener || document.activeElement;
+    byId('org-details').hidden = false;
+    byId('org-details-card').scrollTop = 0;
+    byId('org-details-x').focus({ preventScroll: true });
+  }
+  function closeOrgDetails() {
+    if (byId('org-details').hidden) return;
+    byId('org-details').hidden = true;
+    if (orgDetailsOpener && orgDetailsOpener.isConnected && orgDetailsOpener.focus) orgDetailsOpener.focus();
+  }
+  // Keeps Tab and Shift+Tab inside the popup
+  function trapInside(box, e) {
+    if (e.key !== 'Tab') return;
+    const items = [...box.querySelectorAll('a[href], button')];
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  byId('results').addEventListener('click', e => {
+    const button = e.target.closest && e.target.closest('.org-open');
+    if (button) openOrgDetails(button.dataset.org, button);
+  });
+  byId('org-details-x').addEventListener('click', closeOrgDetails);
+  byId('org-details-close').addEventListener('click', closeOrgDetails);
+  byId('org-details').addEventListener('click', e => { if (e.target === byId('org-details')) closeOrgDetails(); });
+  byId('org-details').addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeOrgDetails();
+    else trapInside(byId('org-details-card'), e);
+  });
   byId('request-services').addEventListener('change', updateServiceIntent);
 
   function updateServiceIntent() {
