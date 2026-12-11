@@ -1080,6 +1080,7 @@
   // True when the place serves a picked group; 'everyone' matches places with no group
   function inWho(place) {
     if (pickedWho.length === 0) return true;
+    if (pickedWho.includes('211') && whoKeys(place.who).includes('211')) return true;
     const keys = groupKeys(place.who);
     if (keys.length === 0) return pickedWho.includes('everyone');
     return keys.some(key => pickedWho.includes(key));
@@ -1099,15 +1100,14 @@
     return pickedWho.length + ' ' + w.whoGroupsWord;
   }
 
-  // Builds the Who it serves dropdown from the groups in the data
+  // Builds the Who it serves dropdown from the groups and the Only through 211 tag in the data
   function showWho() {
     const w = words[language];
     const found = [];
     let untagged = false;
     pageData.services.forEach(service => service.rows.forEach(place => {
-      const keys = groupKeys(place.who);
-      if (keys.length === 0) untagged = true;
-      keys.forEach(key => { if (!found.includes(key)) found.push(key); });
+      if (groupKeys(place.who).length === 0) untagged = true;
+      whoKeys(place.who).forEach(key => { if (!found.includes(key)) found.push(key); });
     }));
     const show = found.length > 0;
     byId('who-box').hidden = !show || !showSchedule;
