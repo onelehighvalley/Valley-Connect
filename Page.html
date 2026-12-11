@@ -274,19 +274,6 @@
     }
   }
 
-  .service { margin-bottom: 22px; }
-  .service h3 {
-    font-size: 20px; margin: 0; padding: 8px 14px; background: var(--light-blue);
-    border: 2px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0;
-  }
-  .place { background: var(--box); border: 2px solid var(--line); border-top: 0; padding: 12px 14px; }
-  .place:first-child { border-top: 2px solid var(--line); }
-  .service h3 + .place { border-top: 2px solid var(--line); }
-  .place:last-child { border-radius: 0 0 10px 10px; }
-  .place b { font-size: 18px; }
-  .contact { color: var(--gray); font-size: 15px; margin: 4px 0 0; }
-  .contact a { color: inherit; }
-
   .item { margin: 20px 0; background: var(--box); border: 1px solid var(--border); border-radius: 14px; padding: 18px 18px 20px; box-shadow: var(--card-shadow); }
 
   /* Request form */
@@ -353,23 +340,6 @@
   .gray { color: var(--gray); }
   footer { color: var(--gray); font-size: 14px; padding: 24px 0 40px; }
 
-  /* Inline preview panel (flyer, Resource Guide or 211 list) */
-  .preview {
-    margin: 12px 0 20px; background: var(--box); border: 2px solid var(--blue); border-radius: 12px;
-    overflow: hidden; scroll-margin-top: 180px;
-  }
-  .preview-bar {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    padding: 10px 14px; border-bottom: 1px solid var(--border);
-  }
-  .preview-bar h2 { flex: 1 1 200px; font-size: 20px; margin: 0; }
-  #preview-message { flex-basis: 100%; font-size: 15px; margin: 0; }
-  #preview-message:empty { display: none; }
-  /* Preview content scrolls inside the panel */
-  .preview-pages { max-height: 70vh; overflow-y: auto; padding: 14px; background: var(--page); }
-  .preview.text-preview .preview-pages { background: var(--box); }
-  .preview-pages img { display: block; width: 100%; max-width: 800px; height: auto; margin: 0 auto 14px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
-
   /* Print styles */
   @media print {
     :root { color-scheme: light; } /* force light colors on paper */
@@ -414,11 +384,6 @@
     .slot b, .slot span { display: inline; }
     .slot span::before { content: " "; }
     .item h2 { font-size: 13pt; margin: 6pt 0 4pt; padding-left: 0; border-left: 0; }
-    .service { margin-bottom: 6pt; }
-    .service h3 { font-size: 10pt; padding: 2pt 6pt; }
-    .place { padding: 3pt 6pt; font-size: 8pt; }
-    .place b { font-size: 9pt; }
-    .contact { font-size: 8pt; margin: 0; }
 
     /* A flyer, event or the Resource Guide prints on its own, one page each.
        Orientation follows the image: a wide (landscape) page prints sideways. */
@@ -428,21 +393,6 @@
     .file-item .file-pages img + img { page-break-before: always; }
     .file-item .file-pages img.wide { page: flyer-wide; } /* landscape pages print sideways */
     body.flyers-only header { display: none !important; } /* print just the flyer, no page header */
-    body.print-preview .preview-pages img.wide { page: flyer-wide; }
-
-    /* Main Print excludes the preview panel */
-    body:not(.print-preview) .preview { display: none !important; }
-    /* "Print this" prints only the preview panel */
-    body.print-preview > *:not(main), body.print-preview main > *:not(#preview) { display: none !important; }
-    body.print-preview .preview { margin: 0; border: 0; border-radius: 0; overflow: visible; background: #fff; }
-    body.print-preview .preview-bar { display: none; }
-    body.print-preview .preview-pages { max-height: none; overflow: visible; padding: 0; background: #fff; }
-    body.print-preview .preview-pages img { height: 100vh; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0; border-radius: 0; }
-    body.print-preview .preview-pages img + img { page-break-before: always; }
-    /* 211 list: keep title, hide buttons */
-    body.print-preview .preview.text-preview .preview-bar { display: block; border: 0; padding: 0 0 6pt; }
-    body.print-preview .preview-bar button, body.print-preview #preview-download, body.print-preview #preview-message { display: none !important; }
-    body.print-preview .text-preview .place { border: 1px solid #444; padding: 4pt 6pt; page-break-inside: avoid; }
   }
   @page { size: letter; margin: 0; }
   @page sideways { size: letter landscape; margin: 0.4in; }
@@ -500,18 +450,6 @@
     </div>
     <p id="pick-hint"></p>
     <p id="message"></p>
-  </section>
-
-  <!-- Inline preview panel -->
-  <section class="preview" id="preview" aria-labelledby="preview-title" hidden>
-    <div class="preview-bar">
-      <h2 id="preview-title"></h2>
-      <button class="button" id="preview-print">Print this</button>
-      <span id="preview-download"></span>
-      <button class="button outline" id="preview-close">Close</button>
-      <p class="gray" id="preview-message" role="status"></p>
-    </div>
-    <div class="preview-pages" id="preview-pages"></div>
   </section>
 
   <div id="results"><p class="gray">Loading...</p></div>
@@ -647,8 +585,6 @@
       flyers: 'Flyers',
       guide: 'Community Resource Guide',
       events: 'Upcoming events',
-      allAreas: 'Lehigh Valley',
-      selectArea: 'Select an area',
       area: 'Area',
       areasWord: 'areas',
       hint: 'All services are shown until you select the ones you want. Select services and an area to print all their information.',
@@ -705,7 +641,6 @@
       requestSent: 'Thank you. Your request was sent.',
       requestBusy: 'Too many requests right now. Please try again later.',
       requestFailed: 'Could not send. Please try again in a minute.',
-      requestPreview: 'Preview only: nothing was sent.',
       print: 'Print schedule',
       printTitle: 'What you can print',
       printIntro: 'Select what you want to print:',
@@ -731,8 +666,6 @@
       couldNotLoad: 'Could not load this flyer.',
       couldNotLoadPage: 'Could not load. Please try again in a minute.',
       download: 'Download',
-      printThis: 'Print this',
-      close: 'Close',
       days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
       shortDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
       emergency: 'In an emergency, call',
@@ -751,8 +684,6 @@
       flyers: 'Volantes',
       guide: 'Guía de recursos comunitarios',
       events: 'Próximos eventos',
-      allAreas: 'Lehigh Valley',
-      selectArea: 'Seleccione un área',
       area: 'Área',
       areasWord: 'áreas',
       hint: 'Se muestran todos los servicios hasta que seleccione los que desea. Seleccione servicios y un área para imprimir toda su información.',
@@ -809,7 +740,6 @@
       requestSent: 'Gracias. Su solicitud fue enviada.',
       requestBusy: 'Hay demasiadas solicitudes ahora. Intente más tarde.',
       requestFailed: 'No se pudo enviar. Intente de nuevo en un minuto.',
-      requestPreview: 'Solo vista previa: no se envió nada.',
       print: 'Imprimir horario',
       printTitle: 'Qué puede imprimir',
       printIntro: 'Seleccione lo que desea imprimir:',
@@ -835,8 +765,6 @@
       couldNotLoad: 'No se pudo abrir este volante.',
       couldNotLoadPage: 'No se pudo cargar. Intente de nuevo en un minuto.',
       download: 'Descargar',
-      printThis: 'Imprimir este',
-      close: 'Cerrar',
       days: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
       shortDays: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
       emergency: 'En caso de emergencia, llame al',
@@ -856,7 +784,6 @@
     'drop-in centers': 'Centros comunitarios',
     'drop-in center': 'Centro comunitario',
     'warming station': 'Centro de calentamiento',
-    'clothing & laundry': 'Ropa y lavandería',
     'clothing': 'Ropa',
     'medical': 'Atención médica',
     'housing': 'Vivienda',
@@ -871,7 +798,6 @@
   let pageData = null;
   let showSchedule = true;     // Weekly schedule toggle
   let showGuide = false;       // Resource Guide toggle
-  let previewFlyer = null;     // flyer shown in the preview panel
   let todayOnly = false;       // Open today filter
   const pickedAreas = [];      // selected towns (empty = no town filter)
   const pickedRegions = [];    // selected whole regions, e.g. "Lehigh Valley"
@@ -880,7 +806,6 @@
   const pickedFiles = [];      // flyer IDs checked in the menu (several may be on)
   const savedFlyers = {};
   let calZoom = 1;             // weekly calendar zoom level
-  let calZoomUserSet = false;  // true once the visitor uses the Zoom buttons
   let selectedDay = null;      // day column the visitor tapped to highlight (0-6, or null)
 
   // Monday = 0 ... Sunday = 6 (sheet column order)
@@ -941,8 +866,6 @@
     byId('guide-button').textContent = w.guide;
     byId('print-button').textContent = w.print;
     byId('pick-hint').textContent = w.hint;
-    byId('preview-print').textContent = w.printThis;
-    byId('preview-close').textContent = w.close;
     byId('request-title').textContent = w.requestTitle;
     byId('request-button').textContent = w.requestTitle;
     byId('request-intro').textContent = w.requestIntro;
@@ -974,7 +897,6 @@
     showRequestTowns();
     showRequestSchedule();
     showRequestFields();
-    if (previewFlyer) byId('preview-title').textContent = fileName(previewFlyer);
   }
 
   // Towns are comma-separated; a place with no town matches every area
@@ -1024,13 +946,24 @@
     return chosen.length + ' ' + w.areasWord;
   }
 
+  // True when there is more than one town or region to choose from
+  function hasAreaChoice(groups, order) {
+    const townCount = order.reduce((n, region) => n + groups[region].length, 0);
+    return townCount >= 2 || order.length >= 2;
+  }
+
+  // Adds value to list when on, removes it when off
+  function toggleIn(list, value, on) {
+    const at = list.indexOf(value);
+    if (on && at < 0) list.push(value);
+    if (!on && at >= 0) list.splice(at, 1);
+  }
+
   // Builds the Area dropdown: each region, then its towns indented under it
   function showAreas() {
     const w = words[language];
     const { groups, order } = areaGroups();
-    const townCount = order.reduce((n, region) => n + groups[region].length, 0);
-    // Nothing to choose when there is only one town (or none)
-    const show = townCount >= 2 || order.length >= 2;
+    const show = hasAreaChoice(groups, order);
     byId('area-box').hidden = !show || !showSchedule; // Area belongs to the schedule view
     byId('schedule-group').classList.toggle('with-area', show);
 
@@ -1053,25 +986,13 @@
       box.addEventListener('change', () => {
         const value = box.value;
         if (box.dataset.kind === 'region') {
-          const at = pickedRegions.indexOf(value);
-          if (box.checked && at < 0) pickedRegions.push(value);
-          if (!box.checked && at >= 0) pickedRegions.splice(at, 1);
-          if (box.checked) {
-            // A whole region clears its own towns (can't mix a region with its towns)
-            groups[value].forEach(town => {
-              const ti = pickedAreas.indexOf(town);
-              if (ti >= 0) pickedAreas.splice(ti, 1);
-            });
-          }
+          toggleIn(pickedRegions, value, box.checked);
+          // A whole region clears its own towns (can't mix a region with its towns)
+          if (box.checked) groups[value].forEach(town => toggleIn(pickedAreas, town, false));
         } else { // a single town
-          const at = pickedAreas.indexOf(value);
-          if (box.checked && at < 0) pickedAreas.push(value);
-          if (!box.checked && at >= 0) pickedAreas.splice(at, 1);
-          if (box.checked) {
-            // Picking a town drops its region, so the two are never both on
-            const ri = pickedRegions.indexOf(box.dataset.region);
-            if (ri >= 0) pickedRegions.splice(ri, 1);
-          }
+          toggleIn(pickedAreas, value, box.checked);
+          // Picking a town drops its region, so the two are never both on
+          if (box.checked) toggleIn(pickedRegions, box.dataset.region, false);
         }
         selectScheduleOnly(); // picking an area shows only the schedule
         showAreas();
@@ -1114,9 +1035,7 @@
     // it is on (they pop up when it's picked) and a tinted box groups them.
     byId('services-box').hidden = !showSchedule;
     const ag = areaGroups();
-    const townCount = ag.order.reduce((n, region) => n + ag.groups[region].length, 0);
-    const hasAreas = townCount >= 2 || ag.order.length >= 2;
-    byId('area-box').hidden = !showSchedule || !hasAreas;
+    byId('area-box').hidden = !showSchedule || !hasAreaChoice(ag.groups, ag.order);
     byId('schedule-group').classList.toggle('open', showSchedule);
 
     document.querySelectorAll('#services-menu input, #flyers-menu input').forEach(box => {
@@ -1126,9 +1045,7 @@
           // Flyers toggle on and off independently, so several can show at
           // once. Picking any flyer clears the weekly schedule and the
           // Resource Guide (each of those is a full document on its own).
-          const at = pickedFiles.indexOf(box.value);
-          if (box.checked && at < 0) pickedFiles.push(box.value);
-          if (!box.checked && at >= 0) pickedFiles.splice(at, 1);
+          toggleIn(pickedFiles, box.value, box.checked);
           pickedServices.length = 0;
           setSchedule(false);
           setGuide(false);
@@ -1137,9 +1054,7 @@
           if (box.checked) services.forEach(service => pickedServices.push(service.name));
           selectScheduleOnly(); // picking services shows only the schedule
         } else { // a single service
-          const at = pickedServices.indexOf(box.value);
-          if (box.checked && at < 0) pickedServices.push(box.value);
-          if (!box.checked && at >= 0) pickedServices.splice(at, 1);
+          toggleIn(pickedServices, box.value, box.checked);
           selectScheduleOnly();
         }
         showMenus();
@@ -1148,18 +1063,21 @@
     });
   }
 
-  function setSchedule(on) {
-    showSchedule = on;
-    const button = byId('schedule-button');
+  // Marks a toolbar button on or off
+  function setPressed(id, on) {
+    const button = byId(id);
     button.classList.toggle('on', on);
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
 
+  function setSchedule(on) {
+    showSchedule = on;
+    setPressed('schedule-button', on);
+  }
+
   function setGuide(on) {
     showGuide = on;
-    const button = byId('guide-button');
-    button.classList.toggle('on', on);
-    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    setPressed('guide-button', on);
   }
 
   // One document at a time: show only the weekly schedule, clearing the
@@ -1175,15 +1093,7 @@
     const cal = document.querySelector('.calendar');
     if (cal) cal.style.zoom = calZoom;
   }
-  // On a phone the week no longer shrinks to fit. Instead the columns stay a
-  // readable size (about four days show across) and the grid scrolls sideways
-  // for the rest, with the day row and organization column frozen. The Zoom
-  // buttons then enlarge the whole grid for anyone who needs bigger text.
-  function fitCalendar() {
-    applyZoom();
-  }
   function zoomCalendar(delta) {
-    calZoomUserSet = true; // from now on, keep the visitor's own zoom
     calZoom = Math.min(3, Math.max(0.3, Math.round((calZoom + delta) * 10) / 10));
     applyZoom();
   }
@@ -1427,8 +1337,6 @@
     byId('request-town-other-box').hidden = byId('request-town').value !== '__other__';
   }
 
-  // One row per day (Mon to Sun) with From, To and Closed; day keys stay in
-  // English and what the submitter typed is kept across language changes
   // Weekly schedule: tap a day to set its hours. A day left with no time is closed.
   // Day keys stay in English; what the submitter types is kept across language changes.
   const SCHED_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1462,10 +1370,14 @@
     const h = (Number(p[1]) + 1) % 24;
     return String(h).padStart(2, '0') + ':' + p[2];
   }
-  function parseHoursText(text) {
+  // Splits a day's hours text into its times; empty for blank or closed
+  function hoursParts(text) {
     const t = String(text || '').trim();
-    if (!t || /closed/i.test(t)) return null;
-    const parts = t.split(/\s*(?:–|—|-|to)\s*/i);
+    if (!t || /closed/i.test(t)) return [];
+    return t.split(/\s*(?:–|—|-|to)\s*/i);
+  }
+  function parseHoursText(text) {
+    const parts = hoursParts(text);
     if (parts.length === 1) {   // a single time means a one hour block, e.g. 5 PM becomes 5 PM to 6 PM
       const only = parseOneTime(parts[0]);
       return only ? { open: only, close: addOneHour(only) } : null;
@@ -1477,9 +1389,7 @@
   }
   // Day hours for display: a lone time shows as a one hour block, everything else as written
   function displayHours(text) {
-    const t = String(text || '').trim();
-    if (!t || /closed/i.test(t)) return text;
-    const parts = t.split(/\s*(?:–|—|-|to)\s*/i);
+    const parts = hoursParts(text);
     if (parts.length === 1) {
       const only = parseOneTime(parts[0]);
       if (only) return fmtTime(only) + '–' + fmtTime(addOneHour(only));
@@ -1498,7 +1408,6 @@
     return null;
   }
 
-  // Loads the chosen organization's current weekly hours into the day grid for an update
   // The services a listed organization is currently under
   function orgServicesFor(org) {
     if (!pageData || !org) return [];
@@ -1507,6 +1416,7 @@
       .map(service => service.name);
   }
 
+  // Loads the chosen organization's current weekly hours into the day grid for an update
   function loadOrgSchedule() {
     resetSchedule();
     const org = byId('request-org').value;
@@ -1561,7 +1471,6 @@
     box.innerHTML = html;
   }
 
-  // From and To editor for the chosen day, hidden until a day is tapped
   // The day editor is a pop up over the page; it closes on Done, Enter, Clear or tapping outside
   function showScheduleEditor() {
     const overlay = byId('request-schedule-editor');
@@ -1698,14 +1607,14 @@
         request.address = zip ? address + ' ' + zip : address; request.town = town; request.phone = phone; request.schedule = schedule;
       }
       if (kind === 'update') { request.schedule = schedule; request.services = services; request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
-      const result = await askServer('submitRequest', request);
+      await askServer('submitRequest', request);
       byId('request-form').reset();
       lastRequestKind = '';
       resetSchedule();
       showRequestTowns();
       showRequestSchedule();
       showRequestFields();
-      status.textContent = result && result.preview ? w.requestPreview : w.requestSent;
+      status.textContent = w.requestSent;
     } catch (e) {
       status.textContent = /busy/.test(String(e && e.message)) ? w.requestBusy : w.requestFailed;
     } finally {
@@ -1818,49 +1727,6 @@
     });
   }
 
-  // Preview panel: open, fill, print, close (Esc closes)
-  let previewOpener = null;   // element to refocus on close
-  let previewCount = 0;
-  async function openPreview(flyer, opener) {
-    const thisPreview = ++previewCount;
-    const w = words[language];
-    previewFlyer = flyer;
-    byId('preview').classList.remove('text-preview');
-    previewOpener = opener || null;
-    toggleMenu(null, false);
-    byId('preview-title').textContent = fileName(flyer);
-    byId('preview-download').innerHTML = '';
-    byId('preview-message').textContent = '';
-    byId('preview-pages').innerHTML = '<p class="gray">' + clean(w.loading) + '</p>';
-    byId('preview').hidden = false;
-    byId('preview-pages').scrollTop = 0;
-    byId('preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    byId('preview-close').focus({ preventScroll: true });
-    try {
-      const result = await getFlyer(flyer.id);
-      if (thisPreview !== previewCount) return; // stale request
-      let html = '';
-      result.pictures.forEach((picture, i) => {
-        html += '<img src="' + clean(picture) + '" alt="' + clean(fileName(flyer)) + ', ' + clean(words[language].page) + ' ' + (i + 1) + '">';
-      });
-      byId('preview-pages').innerHTML = html;
-      markWide(byId('preview-pages'));
-      byId('preview-download').innerHTML = downloadButton(result.file);
-    } catch (e) {
-      if (thisPreview !== previewCount) return;
-      byId('preview-pages').innerHTML = '<p class="gray">' + clean(w.couldNotLoad) + '</p>';
-    }
-  }
-
-  function closePreview() {
-    if (byId('preview').hidden) return;
-    previewCount++;
-    previewFlyer = null;
-    byId('preview').hidden = true;
-    document.body.classList.remove('print-preview');
-    if (previewOpener) previewOpener.focus();
-  }
-
   // Renders the results area: schedule, then flyers as they load
   let showCount = 0;
   // Holds the render that is running now, so Print can wait for the flyers to
@@ -1947,7 +1813,7 @@
       const picked = pickedServices.length > 0 || pickedAreas.length > 0 || pickedRegions.length > 0;
       if (picked) printCurrent(); else openPrintHelp();
     });
-    fitCalendar(); // readable size on load; the Zoom buttons enlarge it after
+    applyZoom(); // keeps the visitor's zoom level after a redraw
     if (showSchedule) { wireDaySelect(); applyDaySelection(); } // tap a day to highlight it
 
     for (let i = 0; i < files.length; i++) {
@@ -2013,13 +1879,6 @@
     if (pageData) { showMenus(); showResults(); } // the guide shows inline with its own Zoom buttons
   });
 
-  byId('preview-close').addEventListener('click', closePreview);
-  byId('preview-print').addEventListener('click', () => {
-    // Print only the preview; the afterprint listener resets
-    document.body.classList.add('print-preview');
-    setTimeout(() => window.print(), 300);
-  });
-  window.addEventListener('afterprint', () => document.body.classList.remove('print-preview'));
   // The sticky title/zoom bar sits under the toolbar; record the toolbar height
   // so the bar pins right below it, not behind it.
   function measurePicker() {
@@ -2029,7 +1888,7 @@
   // Re-fit the week to the screen when the phone is rotated or the window resizes
   window.addEventListener('resize', () => {
     measurePicker();
-    if (document.querySelector('.calendar')) fitCalendar();
+    if (document.querySelector('.calendar')) applyZoom();
   });
   measurePicker();
   byId('services-button').addEventListener('click', event => {
@@ -2047,7 +1906,8 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       toggleMenu(null, false);
-      closePreview();
+      closePrintHelp();
+      closeServiceRule();
     }
   });
 
@@ -2077,13 +1937,6 @@
   }
   byId('print-button').addEventListener('click', printCurrent);
 
-  // Keeps keyboard focus inside an open modal: Tab loops back to its one button
-  function trapToButton(modalId, btnId, e) {
-    if (e.key !== 'Tab' || byId(modalId).hidden) return;
-    e.preventDefault();
-    byId(btnId).focus();
-  }
-
   // Print help: shown when the schedule Print is pressed before anything is chosen
   let printHelpOpener = null;
   function openPrintHelp() {
@@ -2106,8 +1959,7 @@
   }
   byId('print-help-close').addEventListener('click', closePrintHelp);
   byId('print-help').addEventListener('click', e => { if (e.target === byId('print-help')) closePrintHelp(); });
-  byId('print-help').addEventListener('keydown', e => trapToButton('print-help', 'print-help-close', e));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePrintHelp(); closeServiceRule(); } });
+  byId('print-help').addEventListener('keydown', e => trapInside(byId('print-help'), e));
 
   let serviceRuleShown = false;
   let serviceRuleOpener = null;
@@ -2127,7 +1979,7 @@
   }
   byId('service-rule-close').addEventListener('click', closeServiceRule);
   byId('service-rule').addEventListener('click', e => { if (e.target === byId('service-rule')) closeServiceRule(); });
-  byId('service-rule').addEventListener('keydown', e => trapToButton('service-rule', 'service-rule-close', e));
+  byId('service-rule').addEventListener('keydown', e => trapInside(byId('service-rule'), e));
   byId('request-service-why-btn').addEventListener('click', openServiceRule);
 
   // Service details popup: every service a name offers, its days and hours, address, phone and notes
@@ -2228,16 +2080,14 @@
     const url = location.href;
     try {
       if (navigator.share) { await navigator.share({ title: 'Valley Connect', url: url }); return; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // the person cancelled the share sheet
+    }
+    try {
       await navigator.clipboard.writeText(url);
       byId('message').textContent = w.linkCopied;
     } catch (e) {
-      if (e && e.name === 'AbortError') return; // the person cancelled the share sheet
-      try {
-        await navigator.clipboard.writeText(url);
-        byId('message').textContent = w.linkCopied;
-      } catch (e2) {
-        byId('message').textContent = w.shareFailed;
-      }
+      byId('message').textContent = w.shareFailed;
     }
   }
 

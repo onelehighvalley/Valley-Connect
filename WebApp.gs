@@ -98,7 +98,7 @@ function setupTracker() {
     tracker.getRange('A1:H1').setValues([['Organization', 'Contact name', 'Email', 'Phone',
       'Language (EN/ES)', 'Active?', 'Status', 'Last confirmed']]);
   }
-  const headers = trackerHeaders_(tracker);
+  const headers = headersOf_(tracker);
   const orgCol = headers.indexOf('organization') + 1;
   const phoneCol = headers.indexOf('phone') + 1;
   const statusCol = headers.indexOf('status') + 1;
@@ -178,13 +178,12 @@ function onEdit(e) {
   if (!e || !e.range || typeof e.range.getSheet !== 'function') return;
   const sheet = e.range.getSheet();
   if (['Services', 'Flyers', 'Settings'].includes(sheet.getName())) {
-    try { CacheService.getScriptCache().remove(PAGE_CACHE_KEY); } catch (err) { /* cache expires on its own */ }
+    clearPageCache_();
   }
   if (sheet.getName() === REQUESTS_TAB) { onRequestEdit_(sheet, e); return; }
   if (sheet.getName() !== 'Services' || e.range.getLastRow() < 2) return;
 
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
-    .map(h => h.trim().toLowerCase());
+  const headers = headersOf_(sheet);
   const orgCol = headers.findIndex(h => h.startsWith('organization')) + 1;
   if (!orgCol) return;
 
@@ -221,7 +220,7 @@ function approveRequest_(sheet, row) {
     const days = {};
     DAY_KEYS.forEach(d => { days[d] = get(d); });
     const changed = updateServicesRows_(org, days);
-    try { CacheService.getScriptCache().remove(PAGE_CACHE_KEY); } catch (err) { /* cache expires on its own */ }
+    clearPageCache_();
     statusCell.setNote(changed
       ? 'Updated ' + changed + ' Services row(s) for ' + org + ' on ' + new Date().toDateString() + '.'
       : 'Could not update: no matching organization in Services.');
@@ -243,7 +242,7 @@ function approveRequest_(sheet, row) {
     address: get('Address'), area: get('Town'), phone: get('Phone'),
     days: days, notes: get('Details'), access: get('Walk-in or appointment')
   });
-  try { CacheService.getScriptCache().remove(PAGE_CACHE_KEY); } catch (err) { /* cache expires on its own */ }
+  clearPageCache_();
   statusCell.setNote(added
     ? 'Added ' + added + ' to Services on ' + new Date().toDateString() + '. Check the row and adjust hours per day if they differ.'
     : 'Could not publish: the Services tab is missing.');
@@ -254,8 +253,7 @@ function approveRequest_(sheet, row) {
 function addServicesRows_(org, services, info) {
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
   if (!sheet) return '';
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
-    .map(h => h.trim().toLowerCase());
+  const headers = headersOf_(sheet);
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const dayCols = DAY_PREFIXES.map(col);
   const schedule = info.days || {};
@@ -290,8 +288,7 @@ function updateServicesRows_(org, days) {
   const lastRow = sheet.getLastRow();
   const lastCol = sheet.getLastColumn();
   if (lastRow < 2) return 0;
-  const headers = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0]
-    .map(h => h.trim().toLowerCase());
+  const headers = headersOf_(sheet);
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const orgCol = col('organization');
   if (orgCol < 0) return 0;
@@ -317,7 +314,7 @@ function updateServicesRows_(org, days) {
 function markConfirmed_(orgs) {
   const tracker = SpreadsheetApp.getActive().getSheetByName('Tracker');
   if (!tracker || tracker.getLastRow() < 2) return;
-  const headers = trackerHeaders_(tracker);
+  const headers = headersOf_(tracker);
   const orgCol = headers.indexOf('organization') + 1;
   const dateCol = headers.indexOf('last confirmed') + 1;
   if (!orgCol || !dateCol) return;
@@ -334,9 +331,15 @@ function markConfirmed_(orgs) {
   if (changed) tracker.getRange(2, dateCol, count, 1).setValues(dates); // one write
 }
 
-function trackerHeaders_(tracker) {
-  return tracker.getRange(1, 1, 1, tracker.getLastColumn()).getDisplayValues()[0]
+// Row 1 of a sheet, trimmed and lowercase
+function headersOf_(sheet) {
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
     .map(h => h.trim().toLowerCase());
+}
+
+// Clears the cached page data so visitors see the change right away
+function clearPageCache_() {
+  try { CacheService.getScriptCache().remove(PAGE_CACHE_KEY); } catch (err) { /* cache expires on its own */ }
 }
 
 // ---------------------------------------------------------------------------
@@ -347,8 +350,7 @@ function trackerHeaders_(tracker) {
 function setupWalkIns() {
   ownerOnly_();
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
-  let headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
-    .map(h => h.trim().toLowerCase());
+  const headers = headersOf_(sheet);
 
   // Walk-in? column: add if missing, set No where notes mention a referral
   let walkCol = headers.findIndex(h => h.startsWith('walk-in')) + 1;
@@ -438,14 +440,8 @@ function getFlyerFile(fileId) {
 
   const file = DriveApp.getFileById(fileId);
   const type = file.getMimeType();
-  let blob;
-  if (FLYER_TYPES.includes(type)) {
-    blob = file.getBlob();
-  } else if (type === MimeType.GOOGLE_DOCS || type === MimeType.GOOGLE_SLIDES) {
-    blob = file.getAs(MimeType.PDF);
-  } else {
-    throw new Error('wrong type');
-  }
+  if (!isFlyerType_(type)) throw new Error('wrong type');
+  const blob = FLYER_TYPES.includes(type) ? file.getBlob() : file.getAs(MimeType.PDF);
 
   const bytes = blob.getBytes();
   if (bytes.length > MAX_FILE_SIZE) throw new Error('too big');
@@ -497,10 +493,7 @@ function notifyError_(where, err) {
     const key = 'err-' + where + '-' + message.slice(0, 80); // one notice per error per function per hour
     if (cache.get(key)) return; // same error already reported in the last hour
 
-    const props = PropertiesService.getScriptProperties();
-    const today = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd');
-    const saved = String(props.getProperty('ERRORS_TODAY') || '').split('|');
-    const dayCount = saved[0] === today ? Number(saved[1] || 0) : 0;
+    const dayCount = readDayCount_('ERRORS_TODAY');
     if (dayCount >= MAX_ERROR_EMAILS_PER_DAY) return;
 
     MailApp.sendEmail({
@@ -514,7 +507,7 @@ function notifyError_(where, err) {
       name: 'Valley Connect'
     });
     cache.put(key, '1', 3600);
-    props.setProperty('ERRORS_TODAY', today + '|' + (dayCount + 1));
+    saveDayCount_('ERRORS_TODAY', dayCount + 1);
   } catch (e) {
     // Error reporting must never break the thing it reports on.
   }
@@ -546,12 +539,7 @@ function submitRequest(form) {
       .map(place => String(place.org || '').trim());
     if (!known.includes(org)) throw new Error('invalid');
     // Optional: the services the sender wants listed; recorded for the owner to apply by hand
-    if (form.services != null) {
-      const allowed = data.services.map(service => service.name).concat('Other');
-      if (!Array.isArray(form.services) || form.services.length > allowed.length) throw new Error('invalid');
-      services = [...new Set(form.services)];
-      if (!services.every(name => allowed.includes(name))) throw new Error('invalid');
-    }
+    if (form.services != null) services = checkServices_(form.services, data);
     // Optional: the address, town and phone the sender wants on file; recorded for the owner to apply by hand
     if (form.address != null) address = cleanInput_(form.address, 200);
     if (form.town != null) town = cleanInput_(form.town, 60);
@@ -561,10 +549,8 @@ function submitRequest(form) {
     }
     sched = parseSchedule_(form.schedule); // the edited weekly hours, applied only when the owner approves
   } else {
-    const allowed = data.services.map(service => service.name).concat('Other');
-    if (!Array.isArray(form.services) || form.services.length > allowed.length) throw new Error('invalid');
-    services = [...new Set(form.services)];
-    if (!services.length || !services.every(name => allowed.includes(name))) throw new Error('invalid');
+    services = checkServices_(form.services, data);
+    if (!services.length) throw new Error('invalid');
     access = ACCESS_TYPES.includes(form.access) ? form.access : '';
     if (!access) throw new Error('invalid');
     address = cleanInput_(form.address, 200);
@@ -628,6 +614,15 @@ function submitRequest(form) {
   return { ok: true };
 }
 
+// Services picked on the form, each one a service on the page or Other; throws 'invalid' otherwise
+function checkServices_(picked, data) {
+  const allowed = data.services.map(service => service.name).concat('Other');
+  if (!Array.isArray(picked) || picked.length > allowed.length) throw new Error('invalid');
+  const services = [...new Set(picked)];
+  if (!services.every(name => allowed.includes(name))) throw new Error('invalid');
+  return services;
+}
+
 // Counts one request against the hourly (cache) and daily (properties) caps.
 // Call only while holding the script lock.
 function countRequest_() {
@@ -635,18 +630,29 @@ function countRequest_() {
   const hourKey = 'requests-' + Math.floor(Date.now() / 3600000);
   const hourCount = Number(cache.get(hourKey) || 0);
 
-  const props = PropertiesService.getScriptProperties();
-  const today = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd');
-  const saved = String(props.getProperty('REQUESTS_TODAY') || '').split('|');
-  const dayCount = saved[0] === today ? Number(saved[1] || 0) : 0;
+  const dayCount = readDayCount_('REQUESTS_TODAY');
 
   if (hourCount >= MAX_REQUESTS_PER_HOUR || dayCount >= MAX_REQUESTS_PER_DAY) throw new Error('busy');
   cache.put(hourKey, String(hourCount + 1), 3600);
-  props.setProperty('REQUESTS_TODAY', today + '|' + (dayCount + 1));
+  saveDayCount_('REQUESTS_TODAY', dayCount + 1);
+}
+
+// Today's count stored in a script property as "yyyy-MM-dd|count"; 0 on a new day
+function readDayCount_(name) {
+  const saved = String(PropertiesService.getScriptProperties().getProperty(name) || '').split('|');
+  return saved[0] === todayKey_() ? Number(saved[1] || 0) : 0;
+}
+
+function saveDayCount_(name, count) {
+  PropertiesService.getScriptProperties().setProperty(name, todayKey_() + '|' + count);
+}
+
+function todayKey_() {
+  return Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd');
 }
 
 const REQUEST_HEADERS = ['Received', 'Type', 'Organization', 'Services', 'Walk-in or appointment',
-  'Address', 'Town', 'Phone', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+  'Address', 'Town', 'Phone', ...DAY_KEYS,
   'Details', 'Name', 'Email', 'Status'];
 
 // Returns the requests tab, creating it if needed. A tab made by the earlier
@@ -907,9 +913,7 @@ function readMedia_(folderLink) {
   const list = folder.getFiles();
   while (list.hasNext()) {
     const file = list.next();
-    const type = file.getMimeType();
-    const usable = FLYER_TYPES.includes(type) || type === MimeType.GOOGLE_DOCS || type === MimeType.GOOGLE_SLIDES;
-    if (usable && !file.isTrashed()) files.push(file);
+    if (isFlyerType_(file.getMimeType()) && !file.isTrashed()) files.push(file);
   }
 
   files.sort((a, b) => b.getDateCreated() - a.getDateCreated());
@@ -917,6 +921,11 @@ function readMedia_(folderLink) {
     const title = fileTitle_(file);
     return { id: file.getId(), title: title, titleEs: title };
   });
+}
+
+// PDFs and pictures as they are, Google Docs and Slides as PDF
+function isFlyerType_(type) {
+  return FLYER_TYPES.includes(type) || type === MimeType.GOOGLE_DOCS || type === MimeType.GOOGLE_SLIDES;
 }
 
 // Extracts a Drive file or folder ID from a URL (or returns a bare ID)
