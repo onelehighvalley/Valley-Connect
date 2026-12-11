@@ -108,6 +108,8 @@
   .tool-group .menu .tool::before { content: "→ "; }
   .tool-group.with-area .menu .tool { border-radius: 0; }
   .tool-group.with-area #area-button { border-radius: 0 10px 10px 0; }
+  .tool-group.with-who .menu .tool, .tool-group.with-who #area-button { border-radius: 0; }
+  .tool-group.with-who #who-button { border-radius: 0 10px 10px 0; }
   .schedule-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 12px; }
   .schedule-tools .today-button { margin: 0; }
   .schedule-tools .zoom { margin-left: 0; } /* Zoom sits right beside Share */
@@ -141,6 +143,7 @@
   .dropdown .town label { padding-left: 30px; }
   .dropdown li.region { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
   .dropdown li.region:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .dropdown li.everyone { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
   .button {
     font: inherit; font-weight: bold; min-height: 48px; padding: 8px 22px; border-radius: 999px;
     border: 2px solid var(--blue); background: var(--blue); color: #fff; cursor: pointer;
@@ -194,6 +197,21 @@
   .org-cell .where { color: var(--gray); font-size: 13px; line-height: 1.35; }
   .org-cell .where a { color: inherit; }
   .org-cell .needs { font-size: 13px; }
+  /* Who it serves tags: word, shape and color together */
+  .org-cell .who { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 2px; }
+  .who-tag {
+    display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px;
+    border: 1px solid currentColor; border-radius: 999px; font-size: 12.5px; font-weight: bold; line-height: 1.5;
+  }
+  .who-tag svg { width: 10px; height: 10px; flex: none; fill: currentColor; }
+  .who-adults   { color: light-dark(#4a4f57, #d3d8df); background: light-dark(#eceef1, #2c3139); }
+  .who-men      { color: light-dark(#0b5f68, #8fd8de); background: light-dark(#def3f4, #10363a); }
+  .who-women    { color: light-dark(#8a1f5c, #f2a9cf); background: light-dark(#fbe6f0, #3d1a2c); }
+  .who-families { color: light-dark(#6b3f1c, #e0bf9c); background: light-dark(#f4eadf, #36261a); }
+  .who-youth    { color: light-dark(#5a2d9c, #c9b2f2); background: light-dark(#eee6fa, #2c2140); }
+  .who-veterans { color: light-dark(#0c5a96, #9ccaf0); background: light-dark(#e2eff9, #14304a); }
+  .who-211      { color: light-dark(#8a4500, #f6b56a); background: light-dark(#fdecd6, #3a2612); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .calendar thead th:first-child { left: 0; z-index: 3; } /* sticky corner cell */
   .calendar thead th.today, .calendar tbody td.today, .calendar tbody tr:nth-child(even) td.today { background: var(--today); }
   /* Tap a day heading to highlight its whole column, so the day stays easy to
@@ -246,6 +264,7 @@
     #schedule-group > #schedule-button { flex: 1 1 100%; }
     #schedule-group > .menu { flex: 1 1 0; min-width: 0; }
     #schedule-group > .menu > .tool { width: 100%; display: inline-flex; align-items: center; justify-content: center; }
+    #schedule-group.with-who > .menu { flex: 1 1 40%; }
   }
   .slot { margin: 0 0 8px; padding: 6px 8px; background: var(--box); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; }
   .slot:last-child { margin-bottom: 0; }
@@ -375,6 +394,9 @@
     .org-cell b { font-size: 8pt; }
     .org-cell p { margin: 0; }
     .org-cell .where, .org-cell .needs { font-size: 6.5pt; }
+    .org-cell .who { gap: 2pt; margin: 1pt 0; }
+    .who-tag { font-size: 6.5pt; padding: 0 3pt; gap: 2pt; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .who-tag svg { width: 5pt; height: 5pt; }
     .calendar tr { page-break-inside: avoid; }
     .calendar thead th, .calendar .today { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .day-hint { display: none; } /* on-screen tip, not for paper */
@@ -437,6 +459,11 @@
           <button class="tool" id="area-button" aria-expanded="false" aria-controls="area-menu">
             <span id="area-label">Area</span><span class="arrow">▾</span></button>
           <ul class="dropdown" id="area-menu" hidden></ul>
+        </div>
+        <div class="menu" id="who-box" hidden>
+          <button class="tool" id="who-button" aria-expanded="false" aria-controls="who-menu">
+            <span id="who-label">Who it serves</span><span class="arrow">▾</span></button>
+          <ul class="dropdown" id="who-menu" hidden></ul>
         </div>
       </div>
       <button class="tool" id="guide-button" aria-pressed="false" hidden>Community Resource Guide</button>
@@ -590,6 +617,12 @@
       hint: 'All services are shown until you select the ones you want. Select services and an area to print all their information.',
       schedule: "This week's schedule",
       callFirst: 'No set hours (call first)',
+      whoLabel: 'Who it serves:',
+      whoButton: 'Who it serves',
+      whoEveryone: 'Open to everyone',
+      whoGroupsWord: 'groups',
+      who: { adults: 'Adults 18 and older', men: 'Men', women: 'Women', families: 'Families with children', youth: 'Youth 12 to 17', veterans: 'Veterans', '211': 'Only through 211' },
+      call211: 'Call 211 to get a referral',
       orgColumn: 'Service',
       orgColumnNote: 'Address, phone and requirements',
       website: 'Website',
@@ -689,6 +722,12 @@
       hint: 'Se muestran todos los servicios hasta que seleccione los que desea. Seleccione servicios y un área para imprimir toda su información.',
       schedule: 'Horario de esta semana',
       callFirst: 'Sin horario fijo (llame antes)',
+      whoLabel: 'A quién atiende:',
+      whoButton: 'A quién atiende',
+      whoEveryone: 'Abierto a todos',
+      whoGroupsWord: 'grupos',
+      who: { adults: 'Adultos de 18 años o más', men: 'Hombres', women: 'Mujeres', families: 'Familias con niños', youth: 'Jóvenes de 12 a 17', veterans: 'Veteranos', '211': 'Solo por el 211' },
+      call211: 'Llame al 211 para un referido',
       orgColumn: 'Servicio',
       orgColumnNote: 'Dirección, teléfono y requisitos',
       website: 'Sitio web',
@@ -803,6 +842,7 @@
   const pickedRegions = [];    // selected whole regions, e.g. "Lehigh Valley"
   const DEFAULT_REGION = 'Lehigh Valley'; // a town with no region column belongs here
   const pickedServices = [];   // empty = show all services
+  const pickedWho = [];        // who it serves picks: group keys or 'everyone' (empty = no filter)
   const pickedFiles = [];      // flyer IDs checked in the menu (several may be on)
   const savedFlyers = {};
   let calZoom = 1;             // weekly calendar zoom level
@@ -820,6 +860,39 @@
 
   function byId(id) {
     return document.getElementById(id);
+  }
+
+  // Who it serves: groups in display order, the words each one accepts from the sheet, and its shape
+  const WHO_GROUPS = [
+    { key: 'adults', words: ['adults', 'adults 18 and older', 'adults 18+', '18+', 'single adults', 'adultos', 'adultos de 18 años o más'], shape: '<circle cx="5" cy="5" r="4.5"/>' },
+    { key: 'men', words: ['men', 'men only', 'single men', 'hombres'], shape: '<rect x="0.5" y="0.5" width="9" height="9"/>' },
+    { key: 'women', words: ['women', 'women only', 'single women', 'women with children', 'mujeres'], shape: '<polygon points="5,0 10,10 0,10"/>' },
+    { key: 'families', words: ['families', 'families with children', 'familias', 'familias con niños'], shape: '<polygon points="5,0 10,5 5,10 0,5"/>' },
+    { key: 'youth', words: ['youth', 'youth 12 to 17', 'teens', 'jóvenes', 'jóvenes de 12 a 17'], shape: '<polygon points="2.5,0.5 7.5,0.5 10,5 7.5,9.5 2.5,9.5 0,5"/>' },
+    { key: 'veterans', words: ['veterans', 'veteranos'], shape: '<polygon points="5,0 6.2,3.6 10,3.8 7,6.1 8.1,10 5,7.8 1.9,10 3,6.1 0,3.8 3.8,3.6"/>' },
+    { key: '211', words: ['211', '2-1-1', 'only through 211', 'through 211', 'solo por el 211'], shape: '<path d="M2.2 0.6h1.6l0.8 2.2-1.1 1c0.6 1.3 1.4 2.1 2.7 2.7l1-1.1 2.2 0.8v1.6c0 1-0.8 1.8-1.8 1.6C4 8.8 1.2 6 0.6 2.4 0.4 1.4 1.2 0.6 2.2 0.6z"/>' }
+  ];
+
+  // Group keys for the Who it serves menu (the 211 tag is not a group)
+  function groupKeys(text) {
+    return whoKeys(text).filter(key => key !== '211');
+  }
+
+  // Turns the Who it serves cell into group keys. Blank, Everyone and unknown words give no tag.
+  function whoKeys(text) {
+    const words = String(text || '').split(/[,;\n]/).map(word => word.trim().toLowerCase()).filter(Boolean);
+    return WHO_GROUPS.filter(group => words.some(word => group.words.includes(word))).map(group => group.key);
+  }
+
+  // Tags for one listing: word, shape and color
+  function whoHtml(keys) {
+    if (!keys.length) return '';
+    const w = words[language];
+    let html = '<p class="who"><span class="visually-hidden">' + clean(w.whoLabel) + ' </span>';
+    WHO_GROUPS.filter(group => keys.includes(group.key)).forEach(group => {
+      html += '<span class="who-tag who-' + group.key + '"><svg viewBox="0 0 10 10" aria-hidden="true">' + group.shape + '</svg>' + clean(w.who[group.key]) + '</span>';
+    });
+    return html + '</p>';
   }
 
   // HTML-escapes sheet text
@@ -1002,6 +1075,63 @@
     });
   }
 
+  // True when the place serves a picked group; 'everyone' matches places with no group
+  function inWho(place) {
+    if (pickedWho.length === 0) return true;
+    const keys = groupKeys(place.who);
+    if (keys.length === 0) return pickedWho.includes('everyone');
+    return keys.some(key => pickedWho.includes(key));
+  }
+
+  // Names of the Who it serves picks
+  function whoNames() {
+    const w = words[language];
+    return pickedWho.map(key => key === 'everyone' ? w.whoEveryone : w.who[key]);
+  }
+
+  // Short text for the Who it serves button: nothing, the one pick, or a count
+  function whoButtonLabel() {
+    const w = words[language];
+    if (pickedWho.length === 0) return w.whoButton;
+    if (pickedWho.length === 1) return whoNames()[0];
+    return pickedWho.length + ' ' + w.whoGroupsWord;
+  }
+
+  // Builds the Who it serves dropdown from the groups in the data
+  function showWho() {
+    const w = words[language];
+    const found = [];
+    let untagged = false;
+    pageData.services.forEach(service => service.rows.forEach(place => {
+      const keys = groupKeys(place.who);
+      if (keys.length === 0) untagged = true;
+      keys.forEach(key => { if (!found.includes(key)) found.push(key); });
+    }));
+    const show = found.length > 0;
+    byId('who-box').hidden = !show || !showSchedule;
+    byId('schedule-group').classList.toggle('with-who', show);
+
+    byId('who-label').textContent = whoButtonLabel();
+    byId('who-button').setAttribute('aria-label', w.whoButton);
+
+    let html = '';
+    WHO_GROUPS.forEach(group => {
+      if (found.includes(group.key)) html += checkLine('who', group.key, w.who[group.key], pickedWho.includes(group.key));
+    });
+    if (untagged) html += checkLine('who', 'everyone', w.whoEveryone, pickedWho.includes('everyone'), 'everyone');
+    byId('who-menu').innerHTML = html;
+
+    byId('who-menu').querySelectorAll('input').forEach(box => {
+      box.addEventListener('change', () => {
+        toggleIn(pickedWho, box.value, box.checked);
+        selectScheduleOnly();
+        showWho();
+        showMenus();
+        showResults();
+      });
+    });
+  }
+
   // One checkbox <li> for a dropdown menu
   function checkLine(kind, value, title, checked, extraClass) {
     return '<li' + (extraClass ? ' class="' + extraClass + '"' : '') + '><label>' +
@@ -1012,7 +1142,7 @@
   // Builds the Services and Flyers dropdown menus
   function showMenus() {
     const w = words[language];
-    const services = pageData.services.filter(service => service.rows.some(inArea));
+    const services = pageData.services.filter(service => service.rows.some(place => inArea(place) && inWho(place)));
     const allPicked = services.length > 0 && services.every(service => pickedServices.includes(service.name));
 
     let html = checkLine('all-services', 'all', w.allServices, allPicked, 'all');
@@ -1036,6 +1166,7 @@
     byId('services-box').hidden = !showSchedule;
     const ag = areaGroups();
     byId('area-box').hidden = !showSchedule || !hasAreaChoice(ag.groups, ag.order);
+    byId('who-box').hidden = !showSchedule || !byId('schedule-group').classList.contains('with-who');
     byId('schedule-group').classList.toggle('open', showSchedule);
 
     document.querySelectorAll('#services-menu input, #flyers-menu input').forEach(box => {
@@ -1145,7 +1276,7 @@
 
   // Opens the named dropdown, closes the other
   function toggleMenu(name, open) {
-    ['services', 'flyers', 'area'].forEach(other => {
+    ['services', 'flyers', 'area', 'who'].forEach(other => {
       const isOpen = other === name ? open : false;
       byId(other + '-menu').hidden = !isOpen;
       byId(other + '-button').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
@@ -1169,7 +1300,8 @@
   // Weekly schedule HTML: organizations x days
   function scheduleHtml() {
     const w = words[language];
-    const heading = anyArea() ? w.schedule : w.schedule + ' · ' + pickedRegions.concat(pickedAreas).join(', ');
+    const heading = [w.schedule].concat(anyArea() ? [] : [pickedRegions.concat(pickedAreas).join(', ')],
+      pickedWho.length ? [whoNames().join(', ')] : []).join(' · ');
     // Heading line: services shown, change link, Open today button
     const shown = pickedServices.length === 0 ? w.allServicesShown : pickedServices.map(serviceName).join(', ');
     // Heading + Zoom stay pinned while scrolling (sticky-head); the rest scrolls away
@@ -1194,7 +1326,7 @@
     const showAll = pickedServices.length === 0;
     pageData.services.forEach(service => {
       if (!showAll && !pickedServices.includes(service.name)) return;
-      const places = service.rows.filter(inArea);
+      const places = service.rows.filter(place => inArea(place) && inWho(place));
       if (anyArea()) {
         places.sort((a, b) => (areaOf(a) || '~').localeCompare(areaOf(b) || '~'));
       }
@@ -1213,8 +1345,9 @@
     const rows = new Map();
     services.forEach((service, order) => service.places.forEach(place => {
       const key = [place.org, place.address, place.phone].map(v => String(v || '').trim()).join('|');
-      if (!rows.has(key)) rows.set(key, { place: place, order: order, entries: [], notes: [], about: '', website: '' });
+      if (!rows.has(key)) rows.set(key, { place: place, order: order, entries: [], notes: [], about: '', website: '', who: [] });
       const row = rows.get(key);
+      whoKeys(place.who).forEach(k => { if (!row.who.includes(k)) row.who.push(k); });
       row.entries.push({ service: service.name, days: place.days });
       if (place.notes && !row.notes.includes(String(place.notes))) row.notes.push(String(place.notes));
       if (!row.about && place.about) row.about = String(place.about);
@@ -1245,12 +1378,13 @@
       const place = row.place;
       html += '<tr><th class="org-cell"><button type="button" class="org-open" aria-haspopup="dialog" data-org="' +
         clean(String(place.org || '').trim()) + '"><b>' + clean(place.org) + '</b></button>';
+      html += whoHtml(row.who);
       if (row.about) html += '<p>' + clean(row.about) + '</p>';
       const links = contactLinks(place);
       if (links.length) html += '<p class="where">' + links.join('<br>') + '</p>';
       else if (anyArea() && areaOf(place)) html += '<p class="where">' + clean(areaOf(place)) + '</p>';
       row.notes.forEach(note => { html += '<p class="needs">' + clean(note) + '</p>'; });
-      if (noHours(row)) html += '<p class="needs">' + clean(w.callFirst) + '</p>';
+      if (noHours(row)) html += '<p class="needs">' + clean(row.who.includes('211') ? w.call211 : w.callFirst) + '</p>';
       if (row.website) html += '<p class="where"><a href="' + clean(row.website) + '" target="_blank" rel="noopener">' + clean(w.website) + '</a></p>';
       html += '</th>';
       dayList.forEach(day => {
@@ -1810,7 +1944,7 @@
     if (zoomIn) zoomIn.addEventListener('click', () => zoomCalendar(0.2));
     const printSchedule = byId('print-schedule');
     if (printSchedule) printSchedule.addEventListener('click', () => {
-      const picked = pickedServices.length > 0 || pickedAreas.length > 0 || pickedRegions.length > 0;
+      const picked = pickedServices.length > 0 || pickedAreas.length > 0 || pickedRegions.length > 0 || pickedWho.length > 0;
       if (picked) printCurrent(); else openPrintHelp();
     });
     applyZoom(); // keeps the visitor's zoom level after a redraw
@@ -1856,6 +1990,7 @@
     showWords();
     if (pageData) {
       showAreas();
+      showWho();
       showMenus();
       showResults();
     }
@@ -1914,6 +2049,10 @@
   byId('area-button').addEventListener('click', event => {
     event.stopPropagation();
     toggleMenu('area', byId('area-menu').hidden);
+  });
+  byId('who-button').addEventListener('click', event => {
+    event.stopPropagation();
+    toggleMenu('who', byId('who-menu').hidden);
   });
 
   // Wait until every flyer / guide image on screen has finished loading, so the
@@ -1996,12 +2135,12 @@
       if (!entry.about && place.about) entry.about = String(place.about);
       const site = String(place.website || '').trim();
       if (!entry.website && /^https?:\/\//i.test(site)) entry.website = site;
-      if (typeof whoKeys === 'function') whoKeys(place.who).forEach(k => { if (!entry.who.includes(k)) entry.who.push(k); });
+      whoKeys(place.who).forEach(k => { if (!entry.who.includes(k)) entry.who.push(k); });
     }));
     let html = '';
     places.forEach(entry => {
       html += '<section class="org-place">';
-      if (entry.who.length && typeof whoHtml === 'function') html += whoHtml(entry.who);
+      html += whoHtml(entry.who);
       if (entry.about) html += '<p>' + clean(entry.about) + '</p>';
       const links = contactLinks(entry.place);
       if (entry.website) links.push('<a href="' + clean(entry.website) + '" target="_blank" rel="noopener">' + clean(w.website) + '</a>');
@@ -2012,7 +2151,7 @@
         const lines = hoursLines(item.days.map(time => time ? displayHours(time) : time));
         html += '<li><b>' + clean(serviceName(item.name)) + '</b>';
         if (lines.length) html += '<ul class="org-hours">' + lines.map(line => '<li>' + clean(line) + '</li>').join('') + '</ul>';
-        else html += '<p>' + clean(w.callFirst) + '</p>';
+        else html += '<p>' + clean(entry.who.includes('211') ? w.call211 : w.callFirst) + '</p>';
         if (item.notes) html += '<p class="needs">' + clean(item.notes) + '</p>';
         html += '</li>';
       });
@@ -2166,6 +2305,7 @@
       pageData = data;
       showWords();
       showAreas();
+      showWho();
       showMenus();
       showResults();
     })

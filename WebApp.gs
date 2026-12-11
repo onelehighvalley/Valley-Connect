@@ -384,6 +384,75 @@ function setupWalkIns() {
   Logger.log('Walk-in? column is set. Referral-only places will stay off the walk-in schedule.');
 }
 
+// ---------------------------------------------------------------------------
+// Who it serves column: groups a place is for, shown as tags on the page.
+// ---------------------------------------------------------------------------
+
+const WHO_CHOICES = ['Everyone', 'Adults 18 and older', 'Men', 'Women', 'Families with children', 'Youth 12 to 17', 'Veterans', 'Only through 211'];
+
+// Fills empty cells from the notes and organization name
+const WHO_FROM_NOTES = [
+  { group: 'Adults 18 and older', test: /18\+|single adults|\badults\b/i },
+  { group: 'Men', test: /\bmen only\b|\bmen 18|\(men\b/i },
+  { group: 'Women', test: /\bwomen\b|pregnant/i },
+  { group: 'Families with children', test: /families with children/i },
+  { group: 'Youth 12 to 17', test: /ages 12|boys and girls/i },
+  { group: 'Veterans', test: /veteran/i },
+  { group: 'Only through 211', test: /through 211|turning point/i }
+];
+
+function setupWhoItServes() {
+  ownerOnly_();
+  const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
+  let headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
+    .map(h => h.trim().toLowerCase());
+
+  // Who it serves column: add if missing
+  let whoCol = headers.findIndex(h => h.startsWith('who')) + 1;
+  if (!whoCol) {
+    whoCol = headers.length + 1;
+    sheet.getRange(1, whoCol).setValue('Who it serves').setFontWeight('bold');
+    headers.push('who it serves');
+  }
+
+  // Dropdown on the whole column; two groups can be typed with a comma
+  const rows = Math.max(sheet.getMaxRows() - 1, 1);
+  const rule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(WHO_CHOICES, true)
+    .setAllowInvalid(true)
+    .setHelpText('Pick who this place is for. For two groups, type them with a comma, like: Men, Veterans')
+    .build();
+  sheet.getRange(2, whoCol, rows, 1).setDataValidation(rule);
+
+  // Empty cells: suggested groups from notes and name, existing values kept
+  const notesCol = headers.findIndex(h => h.startsWith('notes')) + 1;
+  const orgCol = headers.findIndex(h => h.startsWith('organization')) + 1;
+  const lastRow = sheet.getLastRow();
+  if (notesCol && orgCol && lastRow > 1) {
+    const notes = sheet.getRange(2, notesCol, lastRow - 1, 1).getDisplayValues();
+    const orgs = sheet.getRange(2, orgCol, lastRow - 1, 1).getDisplayValues();
+    const who = sheet.getRange(2, whoCol, lastRow - 1, 1).getDisplayValues();
+    const column = [];
+    let changed = false;
+    notes.forEach((note, i) => {
+      if (who[i][0].trim()) { column.push([who[i][0]]); return; }
+      const text = orgs[i][0] + '. ' + note[0];
+      const found = WHO_FROM_NOTES.filter(g => g.test.test(text)).map(g => g.group);
+      const groups = /domestic violence/i.test(text) ? found.filter(g => g === 'Only through 211')
+        : /\bmen and women/i.test(text) ? ['Adults 18 and older'].concat(found.filter(g => g === 'Only through 211'))
+        : found;
+      column.push([groups.join(', ')]);
+      if (groups.length) {
+        changed = true;
+        Logger.log('Who it serves set to ' + groups.join(', ') + ': ' + orgs[i][0]);
+      }
+    });
+    if (changed) sheet.getRange(2, whoCol, column.length, 1).setValues(column);
+  }
+
+  Logger.log('Who it serves column is set. Check the suggested groups, blank means open to everyone.');
+}
+
 // Visitor function. Returns everything the page displays (published data only:
 // Services, Flyers and Media folder; never Tracker, Settings or requests).
 // Cached for PAGE_CACHE_SECONDS to keep Drive and Sheets calls low.
@@ -830,7 +899,7 @@ function readServices_(ss, serviceOrder) {
   const col = name => headers.findIndex(h => h.startsWith(name));
   const dayCols = DAY_PREFIXES.map(col);
 
-  // Walk-in? = No               -> skipped (referral-only places)
+  // Walk-in? = No               -> skipped (referral-only places), unless Who it serves has 211
   // Service starting with "211"  -> skipped (211 sign-up is no longer shown)
   // Everything else              -> weekly schedule
   const byService = {};
@@ -839,7 +908,8 @@ function readServices_(ss, serviceOrder) {
     if (!service) continue;
     if (col('include') >= 0 && !isYes_(row[col('include')])) continue;
     if (/^211/.test(service)) continue;
-    if (col('walk-in') >= 0 && isNo_(row[col('walk-in')])) continue;
+    const who = col('who') >= 0 ? row[col('who')] : '';
+    if (col('walk-in') >= 0 && isNo_(row[col('walk-in')]) && !/211/.test(who)) continue;
 
     const place = {
       org: row[col('organization')],
@@ -849,6 +919,7 @@ function readServices_(ss, serviceOrder) {
       phone: row[col('phone')],
       days: dayCols.map(c => (c >= 0 ? row[c].trim() : '')),
       notes: col('notes') >= 0 ? row[col('notes')] : '',
+      who: who,                                               // optional column: Who it serves
       about: col('about') >= 0 ? row[col('about')] : '',      // optional column
       website: col('website') >= 0 ? row[col('website')] : '' // optional column
     };
