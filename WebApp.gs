@@ -205,8 +205,8 @@ function onRequestEdit_(sheet, e) {
   approveRequest_(sheet, e.range.getRow());
 }
 
-// Reads one approved request row and adds it to Services. A row already added,
-// or an Update request, is left for the owner.
+// Reads one approved request row: a New organization request adds rows to Services,
+// an Update changes the hours on its one service's row
 function approveRequest_(sheet, row) {
   const headers = sheet.getRange(1, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
   const values = sheet.getRange(row, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
@@ -216,14 +216,18 @@ function approveRequest_(sheet, row) {
   if (get('Type') === 'Update') {
     if (/^Updated /.test(String(statusCell.getNote() || ''))) return;
     const org = get('Organization');
+    const service = get('Services');
     if (!org) { statusCell.setNote('Could not update: missing organization.'); return; }
+    if (!service || service === 'Other' || service.includes(',')) { statusCell.setNote('Could not update hours: pick one service, or make the change in Services by hand.'); return; }
     const days = {};
     DAY_KEYS.forEach(d => { days[d] = get(d); });
-    const changed = updateServicesRows_(org, days);
+    if (!DAY_KEYS.some(d => days[d])) { statusCell.setNote('Could not update: no hours were sent.'); return; }
+    const changed = updateServicesRows_(org, service, days);
+    const added = changed ? false : addServiceForOrg_(org, service, days);
     clearPageCache_();
-    statusCell.setNote(changed
-      ? 'Updated ' + changed + ' Services row(s) for ' + org + ' on ' + new Date().toDateString() + '.'
-      : 'Could not update: no matching organization in Services.');
+    statusCell.setNote(changed ? 'Updated ' + service + ' hours for ' + org + ' on ' + new Date().toDateString() + '.'
+      : added ? 'Added ' + service + ' for ' + org + ' on ' + new Date().toDateString() + '. Check the new row in Services.'
+      : 'Could not update: ' + org + ' is not in Services.');
     return;
   }
   if (get('Type') !== 'New organization') {
@@ -279,10 +283,10 @@ function addServicesRows_(org, services, info) {
   return services.join(', ');
 }
 
-// Updates the weekly hours on every Services row for one organization. Each day
+// Updates the weekly hours on the Services rows for one organization and service. Each day
 // column is set to the submitted hours, or cleared when that day is closed.
 // Returns the number of rows changed.
-function updateServicesRows_(org, days) {
+function updateServicesRows_(org, service, days) {
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
   if (!sheet) return 0;
   const lastRow = sheet.getLastRow();
@@ -291,13 +295,16 @@ function updateServicesRows_(org, days) {
   const headers = headersOf_(sheet);
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const orgCol = col('organization');
-  if (orgCol < 0) return 0;
+  const serviceCol = col('service');
+  if (orgCol < 0 || serviceCol < 0) return 0;
   const dayCols = DAY_PREFIXES.map(col);
   const grid = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
   const wanted = String(org).trim().toLowerCase();
+  const wantedService = String(service).trim().toLowerCase();
   let changed = 0;
   grid.forEach((rowValues, idx) => {
     if (String(rowValues[orgCol] || '').trim().toLowerCase() !== wanted) return;
+    if (String(rowValues[serviceCol] || '').trim().toLowerCase() !== wantedService) return;
     DAY_KEYS.forEach((key, i) => {
       const c = dayCols[i];
       if (c < 0) return;
@@ -308,6 +315,30 @@ function updateServicesRows_(org, days) {
     changed++;
   });
   return changed;
+}
+
+// Adds a Services row for a service an organization doesn't list yet, copying its address,
+// town, phone and walk-in from its first row. Returns true when a row was added.
+function addServiceForOrg_(org, service, days) {
+  const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
+  if (!sheet || sheet.getLastRow() < 2) return false;
+  const headers = headersOf_(sheet);
+  const col = prefix => headers.findIndex(h => h.startsWith(prefix));
+  const orgCol = col('organization');
+  if (orgCol < 0 || col('service') < 0) return false;
+  const grid = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const wanted = String(org).trim().toLowerCase();
+  const first = grid.find(rowValues => String(rowValues[orgCol] || '').trim().toLowerCase() === wanted);
+  if (!first) return false;
+  const rowValues = headers.map((h, i) => ['address', 'area', 'phone', 'walk-in', 'include'].some(p => h.startsWith(p)) ? first[i] : '');
+  rowValues[orgCol] = first[orgCol];
+  rowValues[col('service')] = asText_(service);
+  DAY_PREFIXES.map(col).forEach((c, i) => {
+    const value = days[DAY_KEYS[i]];
+    if (c >= 0 && value && value !== 'Closed') rowValues[c] = asText_(value);
+  });
+  sheet.appendRow(rowValues);
+  return true;
 }
 
 // Sets Tracker "Last confirmed" to today for the given organization names

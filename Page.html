@@ -657,7 +657,8 @@
       requestBadPhone: 'Enter a valid phone number.',
       requestSchedule: 'Hours of service',
       requestScheduleHint: 'Tap a day to set its hours. A day with no time is closed.',
-      requestScheduleUpdateHint: 'These are the current hours. Tap a day to change it. A day with no time is closed.',
+      requestScheduleUpdateHint: 'These are the current hours for this service. Tap a day to change it. A day with no time is closed.',
+      requestScheduleAddHint: 'This organization doesn\'t list this service yet. Tap a day to add its hours.',
       requestFrom: 'From',
       requestTo: 'To',
       requestClosed: 'Closed',
@@ -762,7 +763,8 @@
       requestBadPhone: 'Ingrese un número de teléfono válido.',
       requestSchedule: 'Horario de servicio',
       requestScheduleHint: 'Toque un día para poner su horario. Un día sin horario está cerrado.',
-      requestScheduleUpdateHint: 'Este es el horario actual. Toque un día para cambiarlo. Un día sin horario está cerrado.',
+      requestScheduleUpdateHint: 'Este es el horario actual de este servicio. Toque un día para cambiarlo. Un día sin horario está cerrado.',
+      requestScheduleAddHint: 'Esta organización aún no tiene este servicio. Toque un día para agregar su horario.',
       requestFrom: 'Desde',
       requestTo: 'Hasta',
       requestClosed: 'Cerrado',
@@ -1424,15 +1426,15 @@
   // Service radios: every service on the page, plus Other. Only one can be chosen,
   // so a request never changes an organization's other services by accident.
   // Values stay in English; the choice is kept when the language changes.
-  // current (optional): the org's current services, passed when an org is chosen for an
-  // update. They are tagged "(current)" so the sender can see what it offers, and the
-  // choice is reset (a new org has different services). Called with no argument elsewhere,
-  // the existing choice is kept across a language change.
-  function showRequestServices(current) {
+  // On an update the organization's current services come first, tagged "(current)".
+  // fresh: true when a new organization is chosen; picks its service when it has only one
+  function showRequestServices(fresh) {
     const box = byId('request-services');
-    const picked = current ? '' : checkedValue('request-service');
-    const currentList = current || [];
-    const names = (pageData ? pageData.services.map(service => service.name) : []).concat('Other');
+    const org = checkedValue('request-kind') === 'update' ? byId('request-org').value : '';
+    const currentList = orgServicesFor(org);
+    const picked = fresh ? (currentList.length === 1 ? currentList[0] : '') : checkedValue('request-service');
+    const all = pageData ? pageData.services.map(service => service.name) : [];
+    const names = currentList.concat(all.filter(name => !currentList.includes(name))).concat('Other');
     let html = '<legend>' + clean(words[language].requestServices) + '</legend>';
     names.forEach(name => {
       const base = name === 'Other' ? words[language].requestOther : serviceName(name);
@@ -1531,10 +1533,11 @@
     return text;
   }
 
-  // The listed place for an organization, used to show its current hours when updating
-  function findPlaceByOrg(org) {
+  // The listed place for an organization, under one service when serviceName is given
+  function findPlaceByOrg(org, serviceName) {
     if (!pageData || !org) return null;
     for (const service of pageData.services) {
+      if (serviceName && service.name !== serviceName) continue;
       for (const place of service.rows) {
         if (String(place.org || '').trim() === org) return place;
       }
@@ -1550,21 +1553,11 @@
       .map(service => service.name);
   }
 
-  // Loads the chosen organization's current weekly hours into the day grid for an update
+  // Loads the chosen organization's services, address and phone for an update
   function loadOrgSchedule() {
-    resetSchedule();
     const org = byId('request-org').value;
     const place = findPlaceByOrg(org);
-    if (place && place.days) {
-      SCHED_KEYS.forEach((key, i) => {
-        const text = String(place.days[i] || '').trim();
-        if (!text || /closed/i.test(text)) return;
-        const parsed = parseHoursText(text);
-        if (parsed) scheduleState[key] = parsed;
-        else scheduleRaw[key] = text;
-      });
-    }
-    showRequestServices(orgServicesFor(org));   // start from the services it has now
+    showRequestServices(true);
     const curAddr = (place && place.address) || '';
     const curTown = (place && place.area) || '';
     let curStreet = curAddr;
@@ -1575,6 +1568,23 @@
     byId('request-update-address').value = curStreet;                        // street only, town split out
     byId('request-update-town').value = curTown;                            // its town on file
     byId('request-update-phone').value = (place && place.phone) || '';       // its phone on file, extension included
+    loadServiceSchedule();
+  }
+
+  // Loads the picked service's current hours; a service the organization doesn't list starts with no hours
+  function loadServiceSchedule() {
+    resetSchedule();
+    const service = checkedValue('request-service');
+    const place = service ? findPlaceByOrg(byId('request-org').value, service) : null;
+    if (place && place.days) {
+      SCHED_KEYS.forEach((key, i) => {
+        const text = String(place.days[i] || '').trim();
+        if (!text || /closed/i.test(text)) return;
+        const parsed = parseHoursText(text);
+        if (parsed) scheduleState[key] = parsed;
+        else scheduleRaw[key] = text;
+      });
+    }
     showRequestFields();
     showRequestSchedule();
   }
@@ -1674,8 +1684,10 @@
       sched.hidden = false;
       byId('request-schedule-hint').textContent = words[language].requestScheduleHint;
     } else if (kind === 'update') {
-      sched.hidden = !orgPicked;   // shows once an organization is chosen
-      byId('request-schedule-hint').textContent = words[language].requestScheduleUpdateHint;
+      const service = checkedValue('request-service');
+      sched.hidden = !(orgPicked && service);   // shows once a service is chosen
+      byId('request-schedule-hint').textContent = orgServicesFor(byId('request-org').value).includes(service)
+        ? words[language].requestScheduleUpdateHint : words[language].requestScheduleAddHint;
     } else {
       sched.hidden = true;
     }
@@ -1740,7 +1752,7 @@
         request.services = services; request.access = access;
         request.address = zip ? address + ' ' + zip : address; request.town = town; request.phone = phone; request.schedule = schedule;
       }
-      if (kind === 'update') { request.schedule = schedule; request.services = services; request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
+      if (kind === 'update') { if (services.length) request.schedule = schedule; request.services = services; request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
       await askServer('submitRequest', request);
       byId('request-form').reset();
       lastRequestKind = '';
@@ -2199,7 +2211,10 @@
     if (e.key === 'Escape') closeOrgDetails();
     else trapInside(byId('org-details-card'), e);
   });
-  byId('request-services').addEventListener('change', updateServiceIntent);
+  byId('request-services').addEventListener('change', () => {
+    if (checkedValue('request-kind') === 'update') loadServiceSchedule();
+    else updateServiceIntent();
+  });
 
   function updateServiceIntent() {
     const line = byId('request-service-intent');
