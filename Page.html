@@ -638,6 +638,7 @@
       hint: 'All services are shown until you select the ones you want. Select services and an area to print all their information.',
       schedule: "This week's schedule",
       callFirst: 'No set hours (call first)',
+      appointmentNeeded: 'Appointment needed',
       whoLabel: 'Who it serves:',
       whoButton: 'Who it serves',
       whoEveryone: 'Open to everyone',
@@ -766,6 +767,7 @@
       hint: 'Se muestran todos los servicios hasta que seleccione los que desea. Seleccione servicios y un área para imprimir toda su información.',
       schedule: 'Horario de esta semana',
       callFirst: 'Sin horario fijo (llame antes)',
+      appointmentNeeded: 'Se necesita cita',
       whoLabel: 'A quién atiende:',
       whoButton: 'A quién atiende',
       whoEveryone: 'Abierto a todos',
@@ -1404,10 +1406,11 @@
     const rows = new Map();
     services.forEach((service, order) => service.places.forEach(place => {
       const key = [place.org, place.address, place.phone].map(v => String(v || '').trim()).join('|');
-      if (!rows.has(key)) rows.set(key, { place: place, order: order, entries: [], notes: [], about: '', website: '', who: [] });
+      if (!rows.has(key)) rows.set(key, { place: place, order: order, entries: [], notes: [], about: '', website: '', who: [], appointments: [] });
       const row = rows.get(key);
       whoKeys(place.who).forEach(k => { if (!row.who.includes(k)) row.who.push(k); });
       row.entries.push({ service: service.name, days: place.days });
+      if (place.appointment && !row.appointments.includes(service.name)) row.appointments.push(service.name);
       if (place.notes && !row.notes.includes(String(place.notes))) row.notes.push(String(place.notes));
       if (!row.about && place.about) row.about = String(place.about);
       const site = String(place.website || '').trim();
@@ -1446,6 +1449,10 @@
       if (links.length) html += '<p class="where">' + links.join('<br>') + '</p>';
       else if (anyArea() && areaOf(place)) html += '<p class="where">' + clean(areaOf(place)) + '</p>';
       row.notes.forEach(note => { html += '<p class="needs note">' + clean(note) + '</p>'; });
+      if (row.appointments.length) {
+        const all = row.entries.every(entry => row.appointments.includes(entry.service));
+        html += '<p class="needs">' + clean(all ? w.appointmentNeeded : w.appointmentNeeded + ': ' + row.appointments.map(serviceName).join(', ')) + '</p>';
+      }
       if (noHours(row)) html += '<p class="needs">' + clean(row.who.includes('211') ? w.call211 : w.callFirst) + '</p>';
       if (row.website) html += '<p class="where site"><a href="' + clean(row.website) + '" target="_blank" rel="noopener">' + clean(w.website) + '</a></p>';
       html += '</th>';
@@ -2378,7 +2385,7 @@
       const key = [place.address, place.phone].map(v => String(v || '').trim()).join('|');
       if (!places.has(key)) places.set(key, { place: place, services: [], about: '', website: '', who: [] });
       const entry = places.get(key);
-      entry.services.push({ name: service.name, days: place.days || [], notes: String(place.notes || '').trim() });
+      entry.services.push({ name: service.name, days: place.days || [], notes: String(place.notes || '').trim(), appointment: Boolean(place.appointment) });
       if (!entry.about && place.about) entry.about = String(place.about);
       const site = String(place.website || '').trim();
       if (!entry.website && /^https?:\/\//i.test(site)) entry.website = site;
@@ -2399,6 +2406,7 @@
         html += '<li><b>' + clean(serviceName(item.name)) + '</b>';
         if (lines.length) html += '<ul class="org-hours">' + lines.map(line => '<li>' + clean(line) + '</li>').join('') + '</ul>';
         else html += '<p>' + clean(entry.who.includes('211') ? w.call211 : w.callFirst) + '</p>';
+        if (item.appointment) html += '<p class="needs">' + clean(w.appointmentNeeded) + '</p>';
         if (item.notes) html += '<p class="needs">' + clean(item.notes) + '</p>';
         html += '</li>';
       });
@@ -2463,7 +2471,8 @@
   async function shareApp() {
     const w = words[language];
     toggleMenu(null, false);
-    const url = location.href;
+    const url = pageData && pageData.link;
+    if (!url) { byId('message').textContent = w.shareFailed; return; }
     try {
       if (navigator.share) { await navigator.share({ title: 'Valley Connect', url: url }); return; }
     } catch (e) {

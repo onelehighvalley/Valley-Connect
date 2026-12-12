@@ -175,12 +175,27 @@ function onEdit(e) {
  }
 }
 
-// Publishes a request when its Status is set to Approved
+// Publishes each edited request row whose Status is Approved; writes a note on the row if it fails
 function onRequestEdit_(sheet, e) {
   const statusCol = REQUEST_HEADERS.indexOf('Status') + 1;
-  if (e.range.getColumn() !== statusCol || e.range.getRow() < 2 || e.range.getNumRows() !== 1) return;
-  if (String(e.value || '').trim() !== 'Approved') return;
-  approveRequest_(sheet, e.range.getRow());
+  if (statusCol < e.range.getColumn() || statusCol > e.range.getLastColumn()) return;
+  const firstRow = Math.max(e.range.getRow(), 2);
+  const lastRow = e.range.getLastRow();
+  if (lastRow < firstRow) return;
+  const cells = sheet.getRange(firstRow, statusCol, lastRow - firstRow + 1, 1);
+  const statuses = cells.getDisplayValues();
+  statuses.forEach((status, i) => {
+    if (String(status[0]).trim().toLowerCase() !== 'approved') return;
+    const row = firstRow + i;
+    const cell = sheet.getRange(row, statusCol);
+    try {
+      if (status[0] !== 'Approved') cell.setValue('Approved');
+      approveRequest_(sheet, row);
+    } catch (err) {
+      cell.setNote('Could not finish (' + (err && err.message ? err.message : err) + '). Check Services, then set Status to Approved again.');
+      notifyError_('approval', err);
+    }
+  });
 }
 
 // Applies one approved request: New adds Services rows, Update sets one service's hours
@@ -191,7 +206,7 @@ function approveRequest_(sheet, row) {
   const statusCell = sheet.getRange(row, REQUEST_HEADERS.indexOf('Status') + 1);
 
   if (get('Type') === 'Update') {
-    if (/^Updated /.test(String(statusCell.getNote() || ''))) return;
+    if (/^(Updated|Added) /.test(String(statusCell.getNote() || ''))) return;
     const org = get('Organization');
     const service = get('Services');
     if (!org) { statusCell.setNote('Could not update: missing organization.'); return; }
@@ -225,12 +240,12 @@ function approveRequest_(sheet, row) {
   const hidden = !get('Address') || !get('Town');
   const added = addServicesRows_(org, services, {
     address: get('Address'), area: get('Town'), phone: get('Phone'),
-    days: days, notes: get('Details'), access: get('Walk-in or appointment'), hidden: hidden
+    days: days, access: get('Walk-in or appointment'), hidden: hidden
   });
   clearPageCache_();
   statusCell.setNote(!added ? 'Could not publish: the Services tab is missing.'
-    : hidden ? 'Added ' + added + ' to Services on ' + new Date().toDateString() + ' as hidden (Include No): add the address and town, then set Include to Yes.'
-    : 'Added ' + added + ' to Services on ' + new Date().toDateString() + '. Check the row and adjust hours per day if they differ.');
+    : hidden ? 'Added ' + added + ' to Services on ' + new Date().toDateString() + ' as hidden (Include No): add the address and town, then set Include to Yes. Additional information is not copied to Notes.'
+    : 'Added ' + added + ' to Services on ' + new Date().toDateString() + '. Check the row and adjust hours per day if they differ. Additional information is not copied to Notes.');
 }
 
 // True when another service row of the same new organization request was already added
@@ -265,7 +280,7 @@ function addServicesRows_(org, services, info) {
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const dayCols = DAY_PREFIXES.map(col);
   const schedule = info.days || {};
-  const walk = !info.access || /walk-in/i.test(info.access) ? '' : 'No';
+  const walk = !info.access || /walk-in/i.test(info.access) ? '' : /211/.test(info.access) ? 'No' : 'Appointment';
 
   services.forEach(service => {
     const rowValues = new Array(headers.length).fill('');
@@ -275,7 +290,6 @@ function addServicesRows_(org, services, info) {
     put('address', info.address);
     put('area', info.area);
     put('phone', info.phone);
-    put('notes', info.notes);
     if (col('include') >= 0) rowValues[col('include')] = info.hidden ? 'No' : 'Yes';
     if (col('walk-in') >= 0) rowValues[col('walk-in')] = walk;
     if (/211/.test(info.access || '')) put('who', 'Only through 211');   // 211 referral tag
@@ -505,12 +519,24 @@ function buildPageData_() {
   const lists = readServices_(ss, settings['Service order']);
 
   return {
+    link: pageLink_(settings['Page link']),
     updated: lastUpdated,
     services: lists.services,
     guide: guide,
     flyers: flyers.filter(flyer => flyer !== guide),
     events: readMedia_(settings['Media folder'])
   };
+}
+
+// Link that Share sends: Settings Page link, otherwise the web app address
+function pageLink_(setting) {
+  if (/^https:\/\/\S+$/i.test(String(setting || ''))) return setting;
+  try {
+    const url = ScriptApp.getService().getUrl();
+    return /\/exec$/.test(String(url || '')) ? url : '';
+  } catch (err) {
+    return '';
+  }
 }
 
 // Visitor function: returns one listed flyer as base64
@@ -846,7 +872,8 @@ function backupNow_() {
   ss.getSheets().forEach(sheet => {
     const copy = sheet.copyTo(backup).setName((stamp + ' ' + sheet.getName()).slice(0, 99));
     const range = sheet.getDataRange();
-    copy.getRange(1, 1, range.getNumRows(), range.getNumColumns()).setValues(range.getValues()); // values only
+    const values = range.getValues().map(row => row.map(value => typeof value === 'string' ? asText_(value) : value));
+    copy.getRange(1, 1, range.getNumRows(), range.getNumColumns()).setValues(values); // values only, text kept as text
   });
 
   // Keeps the newest BACKUP_KEEP backups
@@ -914,6 +941,7 @@ function readServices_(ss, serviceOrder) {
   const dayCols = DAY_PREFIXES.map(col);
 
   // Walk-in? = No               -> skipped (referral-only places), unless Who it serves has 211
+  // Walk-in? = Appointment      -> shown with Appointment needed
   // Service starting with "211"  -> skipped (211 sign-up is no longer shown)
   // Everything else              -> weekly schedule
   const byService = {};
@@ -935,7 +963,8 @@ function readServices_(ss, serviceOrder) {
       notes: col('notes') >= 0 ? row[col('notes')] : '',
       who: who,                                               // optional column: Who it serves
       about: col('about') >= 0 ? row[col('about')] : '',      // optional column
-      website: col('website') >= 0 ? row[col('website')] : '' // optional column
+      website: col('website') >= 0 ? row[col('website')] : '', // optional column
+      appointment: col('walk-in') >= 0 && /^appointment/i.test(String(row[col('walk-in')]).trim())
     };
 
     if (!byService[service]) byService[service] = [];
