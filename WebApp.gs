@@ -61,10 +61,8 @@ function setupMediaFolder() {
   Logger.log('Make a folder in Drive and paste its link in Settings, row "Media folder", column B.');
 }
 
-// ---------------------------------------------------------------------------
 // Tracker sheet (never sent to the page)
 // One row per organization; Status comes from Last confirmed and Settings Check every (days)
-// ---------------------------------------------------------------------------
 
 const TRACKER_STATUS = ['Up to date', 'Due soon', 'Call needed'];
 
@@ -424,9 +422,7 @@ function clearPageCache_() {
   try { CacheService.getScriptCache().remove(PAGE_CACHE_KEY); } catch (err) { /* cache expires on its own */ }
 }
 
-// ---------------------------------------------------------------------------
 // Walk-in? column: referral-only places stay off the weekly schedule
-// ---------------------------------------------------------------------------
 
 function setupWalkIns() {
   ownerOnly_();
@@ -465,9 +461,7 @@ function setupWalkIns() {
   Logger.log('Walk-in? column is set. Referral-only places will stay off the walk-in schedule.');
 }
 
-// ---------------------------------------------------------------------------
 // Who it serves column: groups a place is for, shown as tags on the page.
-// ---------------------------------------------------------------------------
 
 const WHO_CHOICES = ['Everyone', 'Adults 18 and older', 'Men', 'Women', 'Families with children', 'Youth 12 to 17', 'Veterans', 'Only through 211'];
 
@@ -611,9 +605,7 @@ function getFlyerFile(fileId) {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Requests sheet: update / new organization requests sent from the page form
-// ---------------------------------------------------------------------------
 const REQUESTS_TAB = 'Update/New Organization Requests';
 const ACCESS_TYPES = ['Walk-in', 'Appointment', 'Through 211'];
 const DAY_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -843,9 +835,7 @@ function setStatusValidation_(sheet) {
   sheet.getRange(2, statusCol, rows, 1).setDataValidation(rule);
 }
 
-// ---------------------------------------------------------------------------
 // Sheet protection (owner-only edits on private tabs, warnings on headers)
-// ---------------------------------------------------------------------------
 
 function setupProtection() {
   ownerOnly_();
@@ -874,9 +864,7 @@ function setupProtection() {
   Logger.log('Protection is set.');
 }
 
-// ---------------------------------------------------------------------------
 // Daily backup: copies every tab into Valley Connect backups, keeping BACKUP_KEEP days
-// ---------------------------------------------------------------------------
 const BACKUP_KEEP = 14;
 
 function setupBackup() {
