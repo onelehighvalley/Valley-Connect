@@ -204,6 +204,7 @@
     border: 1px solid currentColor; border-radius: 999px; font-size: 12.5px; font-weight: bold; line-height: 1.5;
   }
   .who-tag svg { width: 10px; height: 10px; flex: none; fill: currentColor; }
+  .who-tag .short, .day-short { display: none; }
   .who-adults   { color: light-dark(#4a4f57, #d3d8df); background: light-dark(#eceef1, #2c3139); }
   .who-men      { color: light-dark(#0b5f68, #8fd8de); background: light-dark(#def3f4, #10363a); }
   .who-women    { color: light-dark(#8a1f5c, #f2a9cf); background: light-dark(#fbe6f0, #3d1a2c); }
@@ -251,8 +252,6 @@
     .language { justify-self: center; }
     .header-text { text-align: center; }
     .help-row { justify-content: center; }
-    .calendar th, .calendar td { min-width: 110px; }
-    .calendar tbody th, .calendar thead th:first-child { min-width: 160px; padding: 8px 6px; }
     /* Narrow screens: let the schedule controls wrap. When the schedule is on,
        its Services and Area filters appear and a tinted box groups them with the
        Weekly schedule button, so it reads as one selection. */
@@ -276,13 +275,31 @@
      organization column frozen at the left, so you never lose which day or which
      organization a cell belongs to. The Zoom buttons enlarge it all further. */
   @media screen and (max-width: 640px) {
-    /* Full week: fixed readable columns (~four days across), scroll for the rest. */
+    /* Phones: three days and a narrow name column fit across; the rest of the week scrolls sideways */
+    .item { padding: 14px 10px 16px; }
+    .calendar-wrap { container-type: inline-size; max-height: calc(100vh - 150px); max-height: calc(100svh - 150px); overscroll-behavior-x: contain; overscroll-behavior-y: auto; }
     .calendar:not(.today-only) { table-layout: fixed; width: max-content; }
-    .calendar:not(.today-only) colgroup col:first-child { width: 140px; }
-    .calendar:not(.today-only) colgroup col:not(:first-child) { width: calc((100vw - 172px) / 4); }
+    .calendar { --org: 104px; --org: clamp(96px, 31cqw, 120px); font-size: 12.5px; line-height: 1.3; }
+    .calendar:not(.today-only) colgroup col:first-child { width: var(--org); }
+    .calendar:not(.today-only) colgroup col:not(:first-child) { width: calc((100vw - 170px) / 3); width: calc((100cqw - var(--org) - 2px) / 3); }
+    .calendar th, .calendar td { min-width: 0; padding: 5px 3px 5px 4px; border-right-width: 2px; word-break: normal; overflow-wrap: anywhere; }
+    .calendar thead th, .calendar tbody th { min-width: 0; }
+    .calendar thead th { font-size: 13px; padding: 6px 4px; }
+    .calendar thead th small { display: none; }
+    .calendar:not(.today-only) .day-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .calendar:not(.today-only) .day-short { display: inline; }
+    .org-cell b { font-size: 12.5px; line-height: 1.2; }
+    .org-cell .where, .org-cell .needs { font-size: 11.5px; margin-top: 2px; }
+    .org-cell .about, .org-cell .note, .org-cell .site, .org-cell .addr, .org-cell .addr + br { display: none; }
+    .org-cell .who { gap: 3px; margin: 3px 0 1px; }
+    .org-cell .who-tag { font-size: 11px; padding: 0 5px 0 4px; gap: 3px; white-space: nowrap; }
+    .org-cell .who-tag .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .org-cell .who-tag .short { display: inline; }
+    .org-cell .who-tag svg { width: 8px; height: 8px; }
+    .slot { padding: 1px 0 1px 4px; margin-bottom: 4px; border: 0; border-left: 3px solid var(--accent); border-radius: 0; background: none; }
+    .slot b { font-size: 11px; -webkit-hyphens: auto; hyphens: auto; }
     /* Open today: a single day, so it fills the screen instead. */
     .calendar.today-only { width: 100%; }
-    .calendar th, .calendar td { overflow-wrap: break-word; word-break: break-word; }
     /* On a phone the big toolbar scrolls away; the compact title + Zoom bar pins
        to the very top instead, so both stay visible while scrolling. */
     .picker { position: static; }
@@ -622,6 +639,7 @@
       whoEveryone: 'Open to everyone',
       whoGroupsWord: 'groups',
       who: { adults: 'Adults 18 and older', men: 'Men', women: 'Women', families: 'Families with children', youth: 'Youth 12 to 17', veterans: 'Veterans', '211': 'Only through 211' },
+      whoShort: { adults: 'Adults', men: 'Men', women: 'Women', families: 'Families', youth: 'Youth', veterans: 'Veterans', '211': '211 only' },
       call211: 'Call 211 to get a referral',
       orgColumn: 'Service',
       orgColumnNote: 'Address, phone and requirements',
@@ -693,7 +711,7 @@
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
       tapDay: 'Tap a day to highlight it. Swipe sideways to see the other days.',
-      tapName: 'Tap a name to see all its services and hours.',
+      tapName: 'Tap a name to see its address, notes and all its hours.',
       servicesAndHours: 'Services and hours',
       nothingToday: 'Nothing listed for today.',
       nothingPicked: 'Nothing selected yet. Turn on Weekly schedule or select a flyer.',
@@ -728,6 +746,7 @@
       whoEveryone: 'Abierto a todos',
       whoGroupsWord: 'grupos',
       who: { adults: 'Adultos de 18 años o más', men: 'Hombres', women: 'Mujeres', families: 'Familias con niños', youth: 'Jóvenes de 12 a 17', veterans: 'Veteranos', '211': 'Solo por el 211' },
+      whoShort: { adults: 'Adultos', men: 'Hombres', women: 'Mujeres', families: 'Familias', youth: 'Jóvenes', veterans: 'Veteranos', '211': 'Solo 211' },
       call211: 'Llame al 211 para un referido',
       orgColumn: 'Servicio',
       orgColumnNote: 'Dirección, teléfono y requisitos',
@@ -799,7 +818,7 @@
       zoomIn: 'Acercar',
       zoomOut: 'Alejar',
       tapDay: 'Toca un día para resaltarlo. Desliza de lado para ver los demás días.',
-      tapName: 'Toca un nombre para ver todos sus servicios y horarios.',
+      tapName: 'Toca un nombre para ver su dirección, notas y todos sus horarios.',
       servicesAndHours: 'Servicios y horarios',
       nothingToday: 'No hay nada para hoy.',
       nothingPicked: 'No ha seleccionado nada. Active el Horario semanal o seleccione un volante.',
@@ -892,7 +911,8 @@
     const w = words[language];
     let html = '<p class="who"><span class="visually-hidden">' + clean(w.whoLabel) + ' </span>';
     WHO_GROUPS.filter(group => keys.includes(group.key)).forEach(group => {
-      html += '<span class="who-tag who-' + group.key + '"><svg viewBox="0 0 10 10" aria-hidden="true">' + group.shape + '</svg>' + clean(w.who[group.key]) + '</span>';
+      html += '<span class="who-tag who-' + group.key + '"><svg viewBox="0 0 10 10" aria-hidden="true">' + group.shape + '</svg>' +
+        '<span class="long">' + clean(w.who[group.key]) + '</span><span class="short" aria-hidden="true">' + clean(w.whoShort[group.key]) + '</span></span>';
     });
     return html + '</p>';
   }
@@ -1290,7 +1310,7 @@
     const links = [];
     if (place.address) {
       const mapLink = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place.address + ', PA');
-      links.push('<a href="' + mapLink + '">' + clean(place.address) + '</a>');
+      links.push('<a class="addr" href="' + mapLink + '">' + clean(place.address) + '</a>');
     }
     if (place.phone) {
       const digits = String(place.phone).replace(/[^\d+]/g, '');
@@ -1371,7 +1391,10 @@
     html += '<div class="calendar-wrap"><table class="calendar' + (todayOnly ? ' today-only' : '') + '"><colgroup><col style="--w:' + orgShare + '%">';
     dayList.forEach(() => { html += '<col style="--w:' + dayShare + '%">'; });
     html += '</colgroup><thead><tr><th>' + clean(w.orgColumn) + '<small>' + clean(w.orgColumnNote) + '</small></th>';
-    dayList.forEach(day => { html += '<th data-day="' + day + '"' + (day === today ? ' class="today"' : '') + '>' + clean(w.days[day]) + '</th>'; });
+    dayList.forEach(day => {
+      html += '<th data-day="' + day + '"' + (day === today ? ' class="today"' : '') + '><span class="day-long">' + clean(w.days[day]) +
+        '</span><span class="day-short" aria-hidden="true">' + clean(w.shortDays[day]) + '</span></th>';
+    });
     html += '</tr></thead><tbody>';
 
     // Service names show in the cells only when more than one service is shown
@@ -1381,13 +1404,13 @@
       html += '<tr><th class="org-cell"><button type="button" class="org-open" aria-haspopup="dialog" data-org="' +
         clean(String(place.org || '').trim()) + '"><b>' + clean(place.org) + '</b></button>';
       html += whoHtml(row.who);
-      if (row.about) html += '<p>' + clean(row.about) + '</p>';
+      if (row.about) html += '<p class="about">' + clean(row.about) + '</p>';
       const links = contactLinks(place);
       if (links.length) html += '<p class="where">' + links.join('<br>') + '</p>';
       else if (anyArea() && areaOf(place)) html += '<p class="where">' + clean(areaOf(place)) + '</p>';
-      row.notes.forEach(note => { html += '<p class="needs">' + clean(note) + '</p>'; });
+      row.notes.forEach(note => { html += '<p class="needs note">' + clean(note) + '</p>'; });
       if (noHours(row)) html += '<p class="needs">' + clean(row.who.includes('211') ? w.call211 : w.callFirst) + '</p>';
-      if (row.website) html += '<p class="where"><a href="' + clean(row.website) + '" target="_blank" rel="noopener">' + clean(w.website) + '</a></p>';
+      if (row.website) html += '<p class="where site"><a href="' + clean(row.website) + '" target="_blank" rel="noopener">' + clean(w.website) + '</a></p>';
       html += '</th>';
       dayList.forEach(day => {
         html += '<td data-day="' + day + '"' + (day === today ? ' class="today"' : '') + '>';
