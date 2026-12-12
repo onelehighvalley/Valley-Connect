@@ -1832,7 +1832,7 @@
     const updateTown = byId('request-update-town').value.trim();
     const updatePhone = byId('request-update-phone').value.trim();
     status.textContent = '';
-    const request = { kind: kind, org: org, details: details, name: person, email: email };
+    const request = { kind: kind, org: org, details: details, name: person, email: email, website: '' };
     request.serviceHours = services.map(name => ({ service: name, schedule: scheduleTexts(serviceEdits[name].state, serviceEdits[name].raw) }));
     if (kind === 'new') {
       request.access = access;

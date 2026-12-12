@@ -6,6 +6,7 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
 const MAX_EVENTS = 12; // max event flyers returned from the Media folder, newest first
 const MAX_REQUESTS_PER_HOUR = 20; // public form cap per hour
 const MAX_REQUESTS_PER_DAY = 50;  // public form cap per day
+const MAX_REQUESTS_PER_EMAIL = 5; // cap per email address every 6 hours
 const PAGE_CACHE_KEY = 'page-data';
 const PAGE_CACHE_SECONDS = 300;   // visitors see sheet changes within 5 minutes
 const FLYER_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']; // no SVG
@@ -215,16 +216,32 @@ function approveRequest_(sheet, row) {
   const services = get('Services').split(',').map(s => s.trim()).filter(s => s && s !== 'Other');
   if (!org || !services.length) { statusCell.setNote('Could not publish: missing organization or service.'); return; }
 
+  if (orgListed_(org)) {
+    statusCell.setNote('Not added: ' + org + ' is already in Services. Send it as an Update, or add the service in Services by hand.');
+    return;
+  }
   const days = {};
   DAY_KEYS.forEach(d => { const v = get(d); if (v) days[d] = v; });
+  const hidden = !get('Address') || !get('Town');
   const added = addServicesRows_(org, services, {
     address: get('Address'), area: get('Town'), phone: get('Phone'),
-    days: days, notes: get('Details'), access: get('Walk-in or appointment')
+    days: days, notes: get('Details'), access: get('Walk-in or appointment'), hidden: hidden
   });
   clearPageCache_();
-  statusCell.setNote(added
-    ? 'Added ' + added + ' to Services on ' + new Date().toDateString() + '. Check the row and adjust hours per day if they differ.'
-    : 'Could not publish: the Services tab is missing.');
+  statusCell.setNote(!added ? 'Could not publish: the Services tab is missing.'
+    : hidden ? 'Added ' + added + ' to Services on ' + new Date().toDateString() + ' as hidden (Include No): add the address and town, then set Include to Yes.'
+    : 'Added ' + added + ' to Services on ' + new Date().toDateString() + '. Check the row and adjust hours per day if they differ.');
+}
+
+// True when an organization name is already in Services
+function orgListed_(org) {
+  const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
+  if (!sheet || sheet.getLastRow() < 2) return false;
+  const orgCol = headersOf_(sheet).findIndex(h => h.startsWith('organization'));
+  if (orgCol < 0) return false;
+  const wanted = String(org).trim().toLowerCase();
+  return sheet.getRange(2, orgCol + 1, sheet.getLastRow() - 1, 1).getDisplayValues()
+    .some(row => String(row[0]).trim().toLowerCase() === wanted);
 }
 
 // Adds one Services row per service; returns the names added
@@ -246,7 +263,7 @@ function addServicesRows_(org, services, info) {
     put('area', info.area);
     put('phone', info.phone);
     put('notes', info.notes);
-    if (col('include') >= 0) rowValues[col('include')] = 'Yes';
+    if (col('include') >= 0) rowValues[col('include')] = info.hidden ? 'No' : 'Yes';
     if (col('walk-in') >= 0) rowValues[col('walk-in')] = walk;
     DAY_KEYS.forEach((key, i) => {
       const value = schedule[key];
@@ -279,13 +296,18 @@ function updateServicesRows_(org, service, days) {
   let updated = false;
   grid.forEach((rowValues, idx) => {
     if (!same(rowValues[orgCol], org) || !same(rowValues[serviceCol], service)) return;
-    setDays(rowValues);
-    sheet.getRange(idx + 2, 1, 1, lastCol).setValues([rowValues]);
+    // Writes only the day cells
+    DAY_KEYS.forEach((key, i) => {
+      if (dayCols[i] < 0) return;
+      const value = days[key];
+      sheet.getRange(idx + 2, dayCols[i] + 1).setValue((value && value !== 'Closed') ? asText_(value) : '');
+    });
     updated = true;
   });
   if (updated) return 'updated';
   const first = orgRows[0];
-  const rowValues = headers.map((h, i) => ['address', 'area', 'phone', 'walk-in', 'include'].some(p => h.startsWith(p)) ? first[i] : '');
+  const copy = value => typeof value === 'string' ? asText_(value) : value;
+  const rowValues = headers.map((h, i) => ['address', 'area', 'phone', 'walk-in', 'include'].some(p => h.startsWith(p)) ? copy(first[i]) : '');
   rowValues[orgCol] = first[orgCol];
   rowValues[serviceCol] = asText_(service);
   setDays(rowValues);
@@ -562,6 +584,8 @@ function notifyError_(where, err) {
 // Saves one Requests row per service
 function submitRequest(form) {
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('invalid');
+  // Hidden field: the page always sends it empty
+  if (form.website !== '') return { ok: true };
   const kind = form.kind === 'update' ? 'Update' : form.kind === 'new' ? 'New organization' : '';
   const org = cleanInput_(form.org, 150);
   const details = cleanInput_(form.details, 2000);
@@ -606,7 +630,7 @@ function submitRequest(form) {
   let lastRow;
   let emailing;
   try {
-    countRequest_(); // throws 'busy' over the hourly or daily cap
+    countRequest_(email); // throws 'busy' over the hourly, daily or per email cap
     emailing = Boolean(to) && MailApp.getRemainingDailyQuota() > 0;
     const sheet = requestsSheet_();
     const received = new Date();
@@ -669,16 +693,20 @@ function checkServiceHours_(list, data) {
   });
 }
 
-// Counts one request against the hourly and daily caps (hold the script lock)
-function countRequest_() {
+// Counts one request against the hourly, daily and per email caps (hold the script lock)
+function countRequest_(email) {
   const cache = CacheService.getScriptCache();
   const hourKey = 'requests-' + Math.floor(Date.now() / 3600000);
   const hourCount = Number(cache.get(hourKey) || 0);
+  const emailKey = 'requests-email-' + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(email).toLowerCase()));
+  const emailCount = Number(cache.get(emailKey) || 0);
 
   const dayCount = readDayCount_('REQUESTS_TODAY');
 
-  if (hourCount >= MAX_REQUESTS_PER_HOUR || dayCount >= MAX_REQUESTS_PER_DAY) throw new Error('busy');
+  if (hourCount >= MAX_REQUESTS_PER_HOUR || dayCount >= MAX_REQUESTS_PER_DAY || emailCount >= MAX_REQUESTS_PER_EMAIL) throw new Error('busy');
   cache.put(hourKey, String(hourCount + 1), 3600);
+  cache.put(emailKey, String(emailCount + 1), 21600);
   saveDayCount_('REQUESTS_TODAY', dayCount + 1);
 }
 
@@ -843,6 +871,7 @@ function parseSchedule_(raw) {
   DAY_KEYS.forEach(day => {
     const value = cleanInput_(raw[day], 40);
     if (value === 'Closed') { out[day] = 'Closed'; return; }
+    if (/https?:|www\.|:\/\/|@|[<>]/i.test(value)) throw new Error('invalid');   // no links or emails in hours
     if (value.length >= 3) out[day] = value;
   });
   return out;
