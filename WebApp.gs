@@ -1,27 +1,15 @@
-// Valley Connect: Apps Script web app behind the QR code.
-// Serves Page.html and returns data read from this spreadsheet:
-// the Services sheet (weekly schedule),
-// the Flyers sheet (listed PDFs/images) and the Media folder (event flyers).
-//
-// Security model
-// - Deployed as "Execute as: Me", "Who has access: Anyone". Every function
-//   below whose name does not end in "_" can be called by any visitor through
-//   google.script.run, with the owner's permissions.
-// - Visitor functions: getPageData, getFlyerFile, submitRequest. They take no
-//   identity (visitors are anonymous) and are limited by design: read-only
-//   published data, an allowlist of files, and a validated, rate-limited form.
-// - Every other public function is owner-only (ownerOnly_) or a trigger that
-//   checks its own event (onEdit, dailyBackup).
-// - The request email address lives in Script Properties (REQUEST_EMAIL).
+// Valley Connect web app: serves Page.html and the data from this spreadsheet.
+// Visitor functions (anyone can call): getPageData, getFlyerFile, submitRequest. Every other public function is owner only or a trigger.
+// The request email address is in Script Properties (REQUEST_EMAIL).
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
 const MAX_EVENTS = 12; // max event flyers returned from the Media folder, newest first
 const MAX_REQUESTS_PER_HOUR = 20; // public form cap per hour
-const MAX_REQUESTS_PER_DAY = 50;  // public form cap per day (consumer Gmail sends 100 emails/day)
+const MAX_REQUESTS_PER_DAY = 50;  // public form cap per day
 const PAGE_CACHE_KEY = 'page-data';
 const PAGE_CACHE_SECONDS = 300;   // visitors see sheet changes within 5 minutes
 const FLYER_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']; // no SVG
-const MAX_ERROR_EMAILS_PER_DAY = 10; // cap on automatic error notices per day (shares the Gmail quota)
+const MAX_ERROR_EMAILS_PER_DAY = 10; // cap on error emails per day
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Page')
@@ -30,9 +18,7 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT); // no framing by other sites
 }
 
-// Throws unless the person running the function is the owner (the account the
-// script runs as). Anonymous web visitors have no active email; signed-in
-// visitors from other accounts have a different one.
+// Throws unless the owner is running the function
 function ownerOnly_() {
   const active = Session.getActiveUser().getEmail();
   const owner = Session.getEffectiveUser().getEmail();
@@ -57,14 +43,13 @@ function setupFlyersTab() {
   sheet.setColumnWidths(1, 3, 280);
 }
 
-// Adds the "Media folder" row to Settings. The folder itself is made by hand
-// in Drive (the script only has read access to Drive); paste its link in column B.
+// Adds the Media folder row to Settings; paste the Drive folder link in column B
 function setupMediaFolder() {
   ownerOnly_();
   const ss = SpreadsheetApp.getActive();
   const link = readSettings_(ss)['Media folder'];
   if (getFileId_(link)) {
-    DriveApp.getFolderById(getFileId_(link)); // throws if the link is wrong or not shared with you
+    DriveApp.getFolderById(getFileId_(link)); // throws if the link is wrong
     Logger.log('The Media folder link works.');
     return;
   }
@@ -76,19 +61,13 @@ function setupMediaFolder() {
 }
 
 // ---------------------------------------------------------------------------
-// Tracker sheet (sheet-only, never sent to the page)
-// One row per organization. Status is a formula on Last confirmed:
-//   Up to date   = confirmed within N days
-//   Due soon     = within 7 days of N
-//   Call needed  = blank or older than N days
-// N comes from Settings "Check every (days)", default 30.
-// onEdit stamps Last confirmed when an organization's Services row changes.
+// Tracker sheet (never sent to the page)
+// One row per organization; Status comes from Last confirmed and Settings Check every (days)
 // ---------------------------------------------------------------------------
 
 const TRACKER_STATUS = ['Up to date', 'Due soon', 'Call needed'];
 
-// Adds a Tracker row for each Services organization not already listed,
-// then rewrites the Status formulas and colors. Append-only; safe to rerun.
+// Adds missing organizations to Tracker and rewrites the Status formulas and colors
 function setupTracker() {
   ownerOnly_();
   const ss = SpreadsheetApp.getActive();
@@ -170,11 +149,10 @@ function setupTracker() {
   Logger.log('Tracker is ready: ' + (lastRow - 1) + ' rows.');
 }
 
-// Simple trigger. When rows in Services are edited, stamps today's date
-// in Tracker "Last confirmed" for the organizations on those rows.
+// Stamps Tracker Last confirmed for organizations whose Services rows are edited
 function onEdit(e) {
  try {
-  // Ignore calls without a real Range (e.g. from google.script.run)
+  // Ignores calls without a real range
   if (!e || !e.range || typeof e.range.getSheet !== 'function') return;
   const sheet = e.range.getSheet();
   if (['Services', 'Flyers', 'Settings'].includes(sheet.getName())) {
@@ -196,8 +174,7 @@ function onEdit(e) {
  }
 }
 
-// Runs on an edit in the requests tab. Setting a row's Status to Approved
-// publishes a New organization request into Services. Other edits do nothing.
+// Publishes a request when its Status is set to Approved
 function onRequestEdit_(sheet, e) {
   const statusCol = REQUEST_HEADERS.indexOf('Status') + 1;
   if (e.range.getColumn() !== statusCol || e.range.getRow() < 2 || e.range.getNumRows() !== 1) return;
@@ -205,8 +182,7 @@ function onRequestEdit_(sheet, e) {
   approveRequest_(sheet, e.range.getRow());
 }
 
-// Reads one approved request row: a New organization request adds rows to Services,
-// an Update changes the hours on its one service's row
+// Applies one approved request: New adds Services rows, Update sets one service's hours
 function approveRequest_(sheet, row) {
   const headers = sheet.getRange(1, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
   const values = sheet.getRange(row, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
@@ -222,11 +198,10 @@ function approveRequest_(sheet, row) {
     const days = {};
     DAY_KEYS.forEach(d => { days[d] = get(d); });
     if (!DAY_KEYS.some(d => days[d])) { statusCell.setNote('Could not update: no hours were sent.'); return; }
-    const changed = updateServicesRows_(org, service, days);
-    const added = changed ? false : addServiceForOrg_(org, service, days);
+    const result = updateServicesRows_(org, service, days);
     clearPageCache_();
-    statusCell.setNote(changed ? 'Updated ' + service + ' hours for ' + org + ' on ' + new Date().toDateString() + '.'
-      : added ? 'Added ' + service + ' for ' + org + ' on ' + new Date().toDateString() + '. Check the new row in Services.'
+    statusCell.setNote(result === 'updated' ? 'Updated ' + service + ' hours for ' + org + ' on ' + new Date().toDateString() + '.'
+      : result === 'added' ? 'Added ' + service + ' for ' + org + ' on ' + new Date().toDateString() + '. Check the new row in Services.'
       : 'Could not update: ' + org + ' is not in Services.');
     return;
   }
@@ -252,8 +227,7 @@ function approveRequest_(sheet, row) {
     : 'Could not publish: the Services tab is missing.');
 }
 
-// Appends one Services row per service, mapping values to columns by header name.
-// Returns the service names added, or '' when the Services tab is missing.
+// Adds one Services row per service; returns the names added
 function addServicesRows_(org, services, info) {
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
   if (!sheet) return '';
@@ -283,62 +257,40 @@ function addServicesRows_(org, services, info) {
   return services.join(', ');
 }
 
-// Updates the weekly hours on the Services rows for one organization and service. Each day
-// column is set to the submitted hours, or cleared when that day is closed.
-// Returns the number of rows changed.
+// Sets an organization's hours for one service, adding the row if missing; returns 'updated', 'added' or ''
 function updateServicesRows_(org, service, days) {
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
-  if (!sheet) return 0;
-  const lastRow = sheet.getLastRow();
+  if (!sheet || sheet.getLastRow() < 2) return '';
   const lastCol = sheet.getLastColumn();
-  if (lastRow < 2) return 0;
   const headers = headersOf_(sheet);
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const orgCol = col('organization');
   const serviceCol = col('service');
-  if (orgCol < 0 || serviceCol < 0) return 0;
+  if (orgCol < 0 || serviceCol < 0) return '';
   const dayCols = DAY_PREFIXES.map(col);
-  const grid = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  const wanted = String(org).trim().toLowerCase();
-  const wantedService = String(service).trim().toLowerCase();
-  let changed = 0;
-  grid.forEach((rowValues, idx) => {
-    if (String(rowValues[orgCol] || '').trim().toLowerCase() !== wanted) return;
-    if (String(rowValues[serviceCol] || '').trim().toLowerCase() !== wantedService) return;
-    DAY_KEYS.forEach((key, i) => {
-      const c = dayCols[i];
-      if (c < 0) return;
-      const value = days[key];
-      rowValues[c] = (value && value !== 'Closed') ? asText_(value) : '';
-    });
-    sheet.getRange(idx + 2, 1, 1, lastCol).setValues([rowValues]);
-    changed++;
+  const setDays = rowValues => DAY_KEYS.forEach((key, i) => {
+    const value = days[key];
+    if (dayCols[i] >= 0) rowValues[dayCols[i]] = (value && value !== 'Closed') ? asText_(value) : '';
   });
-  return changed;
-}
-
-// Adds a Services row for a service an organization doesn't list yet, copying its address,
-// town, phone and walk-in from its first row. Returns true when a row was added.
-function addServiceForOrg_(org, service, days) {
-  const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
-  if (!sheet || sheet.getLastRow() < 2) return false;
-  const headers = headersOf_(sheet);
-  const col = prefix => headers.findIndex(h => h.startsWith(prefix));
-  const orgCol = col('organization');
-  if (orgCol < 0 || col('service') < 0) return false;
-  const grid = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  const wanted = String(org).trim().toLowerCase();
-  const first = grid.find(rowValues => String(rowValues[orgCol] || '').trim().toLowerCase() === wanted);
-  if (!first) return false;
+  const same = (value, wanted) => String(value || '').trim().toLowerCase() === String(wanted).trim().toLowerCase();
+  const grid = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+  const orgRows = grid.filter(rowValues => same(rowValues[orgCol], org));
+  if (!orgRows.length) return '';
+  let updated = false;
+  grid.forEach((rowValues, idx) => {
+    if (!same(rowValues[orgCol], org) || !same(rowValues[serviceCol], service)) return;
+    setDays(rowValues);
+    sheet.getRange(idx + 2, 1, 1, lastCol).setValues([rowValues]);
+    updated = true;
+  });
+  if (updated) return 'updated';
+  const first = orgRows[0];
   const rowValues = headers.map((h, i) => ['address', 'area', 'phone', 'walk-in', 'include'].some(p => h.startsWith(p)) ? first[i] : '');
   rowValues[orgCol] = first[orgCol];
-  rowValues[col('service')] = asText_(service);
-  DAY_PREFIXES.map(col).forEach((c, i) => {
-    const value = days[DAY_KEYS[i]];
-    if (c >= 0 && value && value !== 'Closed') rowValues[c] = asText_(value);
-  });
+  rowValues[serviceCol] = asText_(service);
+  setDays(rowValues);
   sheet.appendRow(rowValues);
-  return true;
+  return 'added';
 }
 
 // Sets Tracker "Last confirmed" to today for the given organization names
@@ -374,8 +326,7 @@ function clearPageCache_() {
 }
 
 // ---------------------------------------------------------------------------
-// Walk-in? column: marks referral-only places so they stay off the walk-in
-// schedule. The weekly schedule lists walk-in places only.
+// Walk-in? column: referral-only places stay off the weekly schedule
 // ---------------------------------------------------------------------------
 
 function setupWalkIns() {
@@ -397,7 +348,7 @@ function setupWalkIns() {
     const notes = sheet.getRange(2, notesCol, lastRow - 1, 1).getDisplayValues();
     const walk = sheet.getRange(2, walkCol, lastRow - 1, 1).getDisplayValues();
     const orgs = sheet.getRange(2, orgCol, lastRow - 1, 1).getDisplayValues();
-    const column = []; // the whole Walk-in? column, rebuilt once and written in a single setValues
+    const column = [];
     let changed = false;
     notes.forEach((note, i) => {
       if (walk[i][0].trim()) { column.push([walk[i][0]]); return; } // keep existing values
@@ -409,7 +360,7 @@ function setupWalkIns() {
         column.push(['']);
       }
     });
-    if (changed) sheet.getRange(2, walkCol, column.length, 1).setValues(column); // one write, not one per row
+    if (changed) sheet.getRange(2, walkCol, column.length, 1).setValues(column);
   }
 
   Logger.log('Walk-in? column is set. Referral-only places will stay off the walk-in schedule.');
@@ -484,9 +435,7 @@ function setupWhoItServes() {
   Logger.log('Who it serves column is set. Check the suggested groups, blank means open to everyone.');
 }
 
-// Visitor function. Returns everything the page displays (published data only:
-// Services, Flyers and Media folder; never Tracker, Settings or requests).
-// Cached for PAGE_CACHE_SECONDS to keep Drive and Sheets calls low.
+// Visitor function: returns the published data the page shows (cached)
 function getPageData() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get(PAGE_CACHE_KEY);
@@ -496,7 +445,7 @@ function getPageData() {
   try {
     data = buildPageData_();
   } catch (err) {
-    notifyError_('getPageData', err); // tell the owner the public page failed to build
+    notifyError_('getPageData', err);
     throw err;
   }
   const json = JSON.stringify(data);
@@ -514,7 +463,7 @@ function buildPageData_() {
     lastUpdated = Utilities.formatDate(changed, ss.getSpreadsheetTimeZone(), 'MMM d, yyyy');
   }
 
-  // The flyer titled "...Resource Guide..." is returned separately (own button)
+  // The Resource Guide flyer is returned separately
   const flyers = readFlyers_(ss);
   const guide = flyers.find(flyer => /resource guide/i.test(flyer.title)) || null;
   const lists = readServices_(ss, settings['Service order']);
@@ -528,9 +477,7 @@ function buildPageData_() {
   };
 }
 
-// Visitor function. Returns one flyer as base64. Only IDs the page lists
-// (Flyers rows not hidden, Media folder files) are served; anything else in
-// the owner's Drive is refused.
+// Visitor function: returns one listed flyer as base64
 function getFlyerFile(fileId) {
   if (typeof fileId !== 'string' || !/^[\w-]{20,100}$/.test(fileId)) throw new Error('not listed');
   const data = getPageData();
@@ -562,8 +509,7 @@ const DAY_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY_PREFIXES = DAY_KEYS.map(d => d.toLowerCase()); // Services sheet day column prefixes
 const REQUEST_STATUSES = ['Pending', 'Approved', 'Rejected'];
 
-// Creates the requests tab and checks the REQUEST_EMAIL script property.
-// Running it also prompts for the mail permission submitRequest() needs.
+// Creates the requests tab and checks REQUEST_EMAIL
 function setupRequests() {
   ownerOnly_();
   if (!requestEmail_()) {
@@ -579,9 +525,7 @@ function requestEmail_() {
   return isEmail_(email) ? email : '';
 }
 
-// Emails the owner (REQUEST_EMAIL) when something fails. Deduplicates the same
-// error for an hour and caps the number per day, so a repeating fault cannot
-// flood the inbox or burn the Gmail sending quota. Never throws.
+// Emails the owner when something fails, with hourly and daily caps; never throws
 function notifyError_(where, err) {
   try {
     const to = requestEmail_();
@@ -590,7 +534,7 @@ function notifyError_(where, err) {
     const message = String(err && err.message ? err.message : err);
     const detail = err && err.stack ? err.stack : message;
     const cache = CacheService.getScriptCache();
-    const key = 'err-' + where + '-' + message.slice(0, 80); // one notice per error per function per hour
+    const key = 'err-' + where + '-' + message.slice(0, 80);
     if (cache.get(key)) return; // same error already reported in the last hour
 
     const dayCount = readDayCount_('ERRORS_TODAY');
@@ -609,14 +553,12 @@ function notifyError_(where, err) {
     cache.put(key, '1', 3600);
     saveDayCount_('ERRORS_TODAY', dayCount + 1);
   } catch (e) {
-    // Error reporting must never break the thing it reports on.
   }
 }
 
-// Visitor function. Validates the form, saves it, then emails REQUEST_EMAIL.
+// Visitor function: checks, saves and emails a request from the page form
 // Update: { kind: 'update', org, services: [names], address, town, phone, schedule, details, name, email }
 // New:    { kind: 'new', org, services: [names], access, address, town, days: [keys], hours, details, name, email }
-// Every field is required. Throws 'invalid' or 'busy'; the page shows its own text.
 function submitRequest(form) {
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('invalid');
   const kind = form.kind === 'update' ? 'Update' : form.kind === 'new' ? 'New organization' : '';
@@ -638,16 +580,16 @@ function submitRequest(form) {
     const known = data.services.flatMap(service => service.rows)
       .map(place => String(place.org || '').trim());
     if (!known.includes(org)) throw new Error('invalid');
-    // Optional: the services the sender wants listed; recorded for the owner to apply by hand
+    // Optional: services to list
     if (form.services != null) services = checkServices_(form.services, data);
-    // Optional: the address, town and phone the sender wants on file; recorded for the owner to apply by hand
+    // Optional: address, town and phone
     if (form.address != null) address = cleanInput_(form.address, 200);
     if (form.town != null) town = cleanInput_(form.town, 60);
     if (form.phone != null) {
       phone = cleanInput_(form.phone, 30);
       if (phone && (phone.match(/\d/g) || []).length < 7) throw new Error('invalid');
     }
-    sched = parseSchedule_(form.schedule); // the edited weekly hours, applied only when the owner approves
+    sched = parseSchedule_(form.schedule);
   } else {
     services = checkServices_(form.services, data);
     if (!services.length) throw new Error('invalid');
@@ -706,9 +648,9 @@ function submitRequest(form) {
     try {
       MailApp.sendEmail({ to: to, subject: 'Valley Connect: ' + kind + ' - ' + org, body: body, name: 'Valley Connect' });
     } catch (err) {
-      // The request is saved either way; mark the row so it is not missed
+      // Marks the row when the email fails
       requestsSheet_().getRange(row, REQUEST_HEADERS.length).setNote('Email failed. The request is saved.');
-      notifyError_('submitRequest email', err); // a request came in but the email did not send
+      notifyError_('submitRequest email', err);
     }
   }
   return { ok: true };
@@ -723,8 +665,7 @@ function checkServices_(picked, data) {
   return services;
 }
 
-// Counts one request against the hourly (cache) and daily (properties) caps.
-// Call only while holding the script lock.
+// Counts one request against the hourly and daily caps (hold the script lock)
 function countRequest_() {
   const cache = CacheService.getScriptCache();
   const hourKey = 'requests-' + Math.floor(Date.now() / 3600000);
@@ -755,8 +696,7 @@ const REQUEST_HEADERS = ['Received', 'Type', 'Organization', 'Services', 'Walk-i
   'Address', 'Town', 'Phone', ...DAY_KEYS,
   'Details', 'Name', 'Email', 'Status'];
 
-// Returns the requests tab, creating it if needed. A tab made by the earlier
-// version (single Contact column) gets the new header row when it has no requests yet.
+// Returns the requests tab, creating it if needed
 function requestsSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sheet = ss.getSheetByName(REQUESTS_TAB);
@@ -812,8 +752,7 @@ function setupProtection() {
 }
 
 // ---------------------------------------------------------------------------
-// Daily backup: copies every tab (values only) into a separate private
-// spreadsheet, "Valley Connect backups", and keeps the last BACKUP_KEEP days.
+// Daily backup: copies every tab into Valley Connect backups, keeping BACKUP_KEEP days
 // ---------------------------------------------------------------------------
 const BACKUP_KEEP = 14;
 
@@ -831,7 +770,7 @@ function setupBackup() {
     props.setProperty('BACKUP_SPREADSHEET_ID', id);
   }
 
-  // One daily trigger, around 3 AM. Removes any old weekly or daily trigger first.
+  // One daily trigger around 3 AM
   ScriptApp.getProjectTriggers()
     .filter(trigger => ['weeklyBackup', 'dailyBackup'].includes(trigger.getHandlerFunction()))
     .forEach(trigger => ScriptApp.deleteTrigger(trigger));
@@ -841,14 +780,14 @@ function setupBackup() {
   Logger.log('Backup made. Daily backups are on.');
 }
 
-// Time trigger handler. Ignores calls that are not from this project's own trigger.
+// Daily backup trigger handler
 function dailyBackup(e) {
   const uid = e && typeof e.triggerUid === 'string' ? e.triggerUid : '';
   if (!uid || !ScriptApp.getProjectTriggers().some(trigger => trigger.getUniqueId() === uid)) return;
   try {
     backupNow_();
   } catch (err) {
-    notifyError_('dailyBackup', err); // a backup failed; tell the owner so it is not missed
+    notifyError_('dailyBackup', err);
   }
 }
 
@@ -862,10 +801,10 @@ function backupNow_() {
   ss.getSheets().forEach(sheet => {
     const copy = sheet.copyTo(backup).setName((stamp + ' ' + sheet.getName()).slice(0, 99));
     const range = sheet.getDataRange();
-    copy.getRange(1, 1, range.getNumRows(), range.getNumColumns()).setValues(range.getValues()); // formulas -> values
+    copy.getRange(1, 1, range.getNumRows(), range.getNumColumns()).setValues(range.getValues()); // values only
   });
 
-  // Keep the newest BACKUP_KEEP backup dates; remove other tabs (like "Sheet1")
+  // Keeps the newest BACKUP_KEEP backups
   const isBackupTab = name => /^\d{4}-\d{2}-\d{2} \d{4} /.test(name);
   const dates = [...new Set(backup.getSheets().map(s => s.getName()).filter(isBackupTab).map(n => n.slice(0, 10)))]
     .sort().reverse().slice(0, BACKUP_KEEP);
@@ -875,8 +814,7 @@ function backupNow_() {
   });
 }
 
-// Strings only (anything else becomes ''), control characters removed, trimmed,
-// cut to max length; short fields become one line
+// Cleans form text: strings only, no control characters, trimmed and cut to length
 function cleanInput_(value, max) {
   if (typeof value !== 'string') return '';
   let text = value.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim();
@@ -884,7 +822,7 @@ function cleanInput_(value, max) {
   return text.slice(0, max);
 }
 
-// Plain email address check (also used for REQUEST_EMAIL)
+// Email address check
 function isEmail_(text) {
   return typeof text === 'string' && text.length <= 254 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i.test(text);
 }
@@ -918,8 +856,7 @@ function readSettings_(ss) {
   return settings;
 }
 
-// Services sheet: one row per service per place.
-// Returns schedule services grouped and ordered by Settings "Service order".
+// Services sheet: schedule services grouped in Settings Service order
 function readServices_(ss, serviceOrder) {
   const empty = { services: [] };
   const sheet = ss.getSheetByName('Services');
@@ -946,7 +883,7 @@ function readServices_(ss, serviceOrder) {
       org: row[col('organization')],
       address: row[col('address')],
       area: col('area') >= 0 ? row[col('area')] : '',
-      region: col('region') >= 0 ? row[col('region')] : '', // optional: groups towns (blank = Lehigh Valley)
+      region: col('region') >= 0 ? row[col('region')] : '', // optional, blank means Lehigh Valley
       phone: row[col('phone')],
       days: dayCols.map(c => (c >= 0 ? row[c].trim() : '')),
       notes: col('notes') >= 0 ? row[col('notes')] : '',
@@ -969,8 +906,7 @@ function readServices_(ss, serviceOrder) {
   };
 }
 
-// Flyers sheet columns: title, Spanish title, Drive link, Show?
-// Blank title falls back to the file name; Show? = No hides the row.
+// Flyers sheet: title, Spanish title, Drive link, Show? (No hides the row)
 function readFlyers_(ss) {
   const sheet = ss.getSheetByName('Flyers');
   if (!sheet) return [];

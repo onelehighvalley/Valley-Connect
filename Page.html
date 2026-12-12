@@ -20,16 +20,13 @@
     --today: light-dark(#ffe8ce, #3a2a12);
     --line: light-dark(#8fa6be, #5a6675);      /* calendar grid lines */
     --stripe: light-dark(#f3f7fb, #1f252e);    /* alternate day rows */
-    /* Selected-day highlight: a green, kept distinct from the navy buttons and
-       the peach "today" tint, and readable in both light and dark mode. */
+    /* Selected-day highlight */
     --sel: light-dark(#157347, #1b7e4b);       /* selected-day heading fill */
     --sel-soft: light-dark(#dff3e6, #15351f);  /* selected-day cells fill */
     --sel-line: light-dark(#157347, #45c586);  /* selected-day ring / underline */
-    /* Navy as an icon / outline / border color on a surface: stays navy in light
-       mode, but lightens in dark mode so it doesn't vanish against the dark box. */
+    /* Navy for icons and borders, lighter in dark mode */
     --accent: light-dark(#16365F, #8fa3b8);
-    /* Soft lift under each section card, so sections read as panels on the page.
-       Near invisible in dark mode, where the border alone separates the cards. */
+    /* Shadow under each section card */
     --card-shadow: 0 1px 2px rgba(16,32,64,.05), 0 6px 18px rgba(16,32,64,.06);
   }
   :root[data-theme=light] { color-scheme: light; }
@@ -38,8 +35,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    /* Faint neutral dot grid so the page is not a flat sheet. No color cast.
-       Dropped for print (the print block resets background to a flat white). */
+    /* Faint dot grid background */
     background-color: var(--page);
     background-image:
       radial-gradient(circle at 1px 1px, light-dark(rgba(22,54,95,.05), rgba(233,240,247,.05)) 1px, transparent 0);
@@ -60,9 +56,7 @@
     border: 1px solid light-dark(#f0c7c7, #5a2a2a);
   }
   header p.emergency a { color: inherit; }
-  /* Header grid: the title sits on the left, the logo and language toggle stack on
-     the right (logo on top), then the 911/211 row spans the bottom. header-row uses
-     display:contents so its children (the text block and the toggle) join this grid. */
+  /* Header grid: title left, logo and language right, 911 and 211 row below */
   header .container { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "text logo" "text lang" "call call"; align-items: start; column-gap: 16px; row-gap: 6px; }
   .header-row { display: contents; }
   .header-text { grid-area: text; }
@@ -112,8 +106,8 @@
   .tool-group.with-who #who-button { border-radius: 0 10px 10px 0; }
   .schedule-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 12px; }
   .schedule-tools .today-button { margin: 0; }
-  .schedule-tools .zoom { margin-left: 0; } /* Zoom sits right beside Share */
-  .schedule-tools .print-wrap { margin-left: auto; display: flex; align-items: center; gap: 10px; } /* Print sits at the far right, above the Sunday column */
+  .schedule-tools .zoom { margin-left: 0; }
+  .schedule-tools .print-wrap { margin-left: auto; display: flex; align-items: center; gap: 10px; }
   .print-help-intro { margin: 0 0 10px; }
   .print-help-list { margin: 0 0 12px; padding-left: 20px; }
   .print-help-list li { margin-bottom: 6px; }
@@ -154,7 +148,7 @@
   .button:active { transform: translateY(1px); }
   .button.outline { background: var(--box); color: var(--accent); border-color: var(--accent); box-shadow: none; }
   .button.outline:hover { background: var(--light-blue); }
-  .share { margin-left: 0; } /* Share sits right beside the Open today button, not pushed to the far end */
+  .share { margin-left: 0; }
   .button[hidden] { display: none; }
   button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #pick-hint { color: var(--gray); font-size: 14px; margin: 0 0 6px; }
@@ -168,8 +162,7 @@
   .today-button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
 
 
-  /* Weekly schedule: rows = organizations, columns = days.
-     Phones and tablets: scrolls in its own box; header row and organization column are sticky. */
+  /* Weekly schedule: rows are organizations, columns are days */
   .calendar-wrap {
     overflow: auto; max-height: min(70vh, 620px); margin: 0 0 26px; background: var(--box);
     border: 2px solid var(--line); border-radius: 10px;
@@ -215,8 +208,7 @@
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .calendar thead th:first-child { left: 0; z-index: 3; } /* sticky corner cell */
   .calendar thead th.today, .calendar tbody td.today, .calendar tbody tr:nth-child(even) td.today { background: var(--today); }
-  /* Tap a day heading to highlight its whole column, so the day stays easy to
-     follow when scrolled or zoomed. A strong ring and fill, clear for low vision. */
+  /* Tapped day column highlight */
   .calendar thead th[data-day] { cursor: pointer; }
   .calendar thead th[data-day], .calendar tbody td { transition: background .15s ease, box-shadow .15s ease, color .15s ease; }
   .calendar thead th[data-day]:focus-visible { outline: 3px solid var(--sel-line); outline-offset: -3px; }
@@ -224,11 +216,7 @@
   .calendar td.day-sel,
   .calendar tbody tr:nth-child(even) td.day-sel { background: var(--sel-soft) !important; box-shadow: inset 0 0 0 3px var(--sel-line); }
   .day-hint { margin: 4px 0 10px; color: var(--gray); font-size: 14px; }
-  /* Computer screens: the whole week fits the window width inside a scroll box.
-     The calendar uses up to 1500px, wider than the page column, centered on it.
-     Columns use the --w shares from scheduleHtml() and text wraps. The date row
-     stays frozen at the top and the organization column frozen at the left, so a
-     long list scrolls under a header that stays put. */
+  /* Computer screens: the whole week fits the window width */
   @media screen and (min-width: 901px) {
     .calendar-wrap {
       --wide: min(1500px, calc(100vw - 48px));
@@ -238,13 +226,13 @@
     .calendar { font-size: 14px; }
     .calendar col { width: var(--w); }
     .calendar th, .calendar td { min-width: 0; padding: 6px 8px; }
-    .calendar thead th { white-space: normal; font-size: 15px; } /* stays frozen at the top */
-    .calendar tbody th { min-width: 0; } /* organization column stays frozen at the left */
+    .calendar thead th { white-space: normal; font-size: 15px; }
+    .calendar tbody th { min-width: 0; }
     .slot { padding: 4px 6px; margin-bottom: 6px; }
-    .day-hint { display: none; } /* whole week fits here; no sideways scroll to hint at */
+    .day-hint { display: none; }
   }
   @media (max-width: 600px) {
-    /* Logo centered on top, title and updated notice under it, language toggle below those, shorter header */
+    /* Header stacks in one centered column */
     header { padding: 14px 0 12px; }
     header .container { grid-template-columns: 1fr; grid-template-areas: "logo" "text" "lang" "call"; justify-items: center; row-gap: 8px; }
     .logo { justify-self: center; width: 76px; height: 76px; }
@@ -252,14 +240,11 @@
     .language { justify-self: center; }
     .header-text { text-align: center; }
     .help-row { justify-content: center; }
-    /* Narrow screens: let the schedule controls wrap. When the schedule is on,
-       its Services and Area filters appear and a tinted box groups them with the
-       Weekly schedule button, so it reads as one selection. */
+    /* Narrow screens: schedule controls wrap in one tinted box */
     #schedule-group { flex-wrap: wrap; gap: 6px; width: 100%; }
     #schedule-group.open { background: var(--light-blue); border: 2px solid var(--accent); border-radius: 12px; padding: 8px; }
     #schedule-group > .tool, #schedule-group .menu .tool { border-radius: 10px; border-left-width: 2px; }
-    /* Tidy the schedule box on phones: Weekly schedule fills the top line, then
-       Services and Area sit as two equal halves below it (no ragged gaps). */
+    /* Weekly schedule on top, Services and Area as two halves below */
     #schedule-group > #schedule-button { flex: 1 1 100%; }
     #schedule-group > .menu { flex: 1 1 0; min-width: 0; }
     #schedule-group > .menu > .tool { width: 100%; display: inline-flex; align-items: center; justify-content: center; }
@@ -269,13 +254,8 @@
   .slot:last-child { margin-bottom: 0; }
   .slot b, .slot span { display: block; }
 
-  /* Phones: the whole week no longer shrinks to fit. The columns keep a readable
-     size, about four days show across, and the grid scrolls sideways for the
-     rest inside its short box. The day row stays frozen at the top and the
-     organization column frozen at the left, so you never lose which day or which
-     organization a cell belongs to. The Zoom buttons enlarge it all further. */
+  /* Phones: three days across, the rest scrolls sideways */
   @media screen and (max-width: 640px) {
-    /* Phones: three days and a narrow name column fit across; the rest of the week scrolls sideways */
     .item { padding: 14px 10px 16px; }
     .calendar-wrap { container-type: inline-size; max-height: calc(100vh - 150px); max-height: calc(100svh - 150px); overscroll-behavior-x: contain; overscroll-behavior-y: auto; }
     .calendar:not(.today-only) { table-layout: fixed; width: max-content; }
@@ -286,25 +266,22 @@
     .calendar thead th, .calendar tbody th { min-width: 0; }
     .calendar thead th { font-size: 13px; padding: 6px 4px; }
     .calendar thead th small { display: none; }
-    .calendar:not(.today-only) .day-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .calendar:not(.today-only) .day-short { display: inline; }
+    .calendar:not(.today-only) .day-long, .org-cell .who-tag .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .calendar:not(.today-only) .day-short, .org-cell .who-tag .short { display: inline; }
     .org-cell b { font-size: 12.5px; line-height: 1.2; }
     .org-cell .where, .org-cell .needs { font-size: 11.5px; margin-top: 2px; }
     .org-cell .about, .org-cell .note, .org-cell .site, .org-cell .addr, .org-cell .addr + br { display: none; }
     .org-cell .who { gap: 3px; margin: 3px 0 1px; }
     .org-cell .who-tag { font-size: 11px; padding: 0 5px 0 4px; gap: 3px; white-space: nowrap; }
-    .org-cell .who-tag .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .org-cell .who-tag .short { display: inline; }
     .org-cell .who-tag svg { width: 8px; height: 8px; }
     .slot { padding: 1px 0 1px 4px; margin-bottom: 4px; border: 0; border-left: 3px solid var(--accent); border-radius: 0; background: none; }
     .slot b { font-size: 11px; -webkit-hyphens: auto; hyphens: auto; }
-    /* Open today: a single day, so it fills the screen instead. */
+    /* Open today fills the screen */
     .calendar.today-only { width: 100%; }
-    /* On a phone the big toolbar scrolls away; the compact title + Zoom bar pins
-       to the very top instead, so both stay visible while scrolling. */
+    /* Title and Zoom bar pins to the top */
     .picker { position: static; }
     .sticky-head {
-      position: sticky; top: 0; z-index: 4; /* above the page, below the open dropdowns (5) */
+      position: sticky; top: 0; z-index: 4;
       background: var(--page); margin: 0 -16px 10px; padding: 10px 16px;
       border-bottom: 1px solid var(--border);
     }
@@ -317,7 +294,7 @@
   #request-title { scroll-margin-top: 180px; }
   .request fieldset { border: 0; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
   .request label { display: block; margin: 0 0 12px; }
-  .request [hidden] { display: none !important; } /* the hidden attribute must win over the .request label display rule above, so the org dropdown truly hides for a new organization */
+  .request [hidden] { display: none !important; } /* hidden always wins */
   .request fieldset label { display: flex; align-items: center; gap: 6px; margin: 0; }
   .request #request-fields label > span { display: block; font-weight: 600; margin-bottom: 4px; }
   .request select, .request input[type="text"], .request input[type="email"], .request input[type="tel"], .request input[type="time"], .request textarea {
@@ -365,12 +342,10 @@
   .item h2 { font-size: 23px; margin: 0 0 14px; padding-left: 12px; border-left: 4px solid var(--border); line-height: 1.25; }
   .item h3 { font-size: 20px; margin: 0 0 10px; }
   .item img { display: block; width: 100%; height: auto; margin-bottom: 12px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
-  /* Heading line (title) on the left, Zoom buttons on the right. Used by the
-     weekly schedule and by every flyer / event / Resource Guide. */
+  /* Title on the left, Zoom buttons on the right */
   .sticky-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
   .sticky-head h2, .sticky-head h3 { margin: 0; flex: 1 1 auto; }
-  /* The page images shrink to fit the screen; the Zoom buttons and finger-pinch
-     read the detail. A whole flyer shows at a glance, like the weekly calendar. */
+  /* Flyer pages fit the screen */
   .file-pages { text-align: center; }
   .file-pages img { display: block; width: auto; max-width: 100%; max-height: 78vh; height: auto; margin: 0 auto 12px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
   .gray { color: var(--gray); }
@@ -416,16 +391,15 @@
     .who-tag svg { width: 5pt; height: 5pt; }
     .calendar tr { page-break-inside: avoid; }
     .calendar thead th, .calendar .today { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .day-hint { display: none; } /* on-screen tip, not for paper */
-    .calendar .day-sel { background: transparent !important; color: inherit !important; box-shadow: none !important; } /* highlight is screen only */
+    .day-hint { display: none; }
+    .calendar .day-sel { background: transparent !important; color: inherit !important; box-shadow: none !important; }
     .slot { margin: 0 0 2pt; padding: 0; border: 0; background: none; }
     .calendar tbody tr:nth-child(even) td, .calendar tbody tr:nth-child(even) th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .slot b, .slot span { display: inline; }
     .slot span::before { content: " "; }
     .item h2 { font-size: 13pt; margin: 6pt 0 4pt; padding-left: 0; border-left: 0; }
 
-    /* A flyer, event or the Resource Guide prints on its own, one page each.
-       Orientation follows the image: a wide (landscape) page prints sideways. */
+    /* Flyers print one page each, wide pages sideways */
     .file-head { display: none !important; }       /* no title bar or Zoom buttons on paper */
     .file-pages { zoom: 1 !important; }            /* on-screen zoom never affects the print */
     .file-item .file-pages img { height: 100vh; width: auto; max-width: 100%; display: block; margin: 0 auto; border: 0; border-radius: 0; }
@@ -1016,8 +990,7 @@
     return towns.some(town => pickedAreas.includes(town));
   }
 
-  // Regions (e.g. Lehigh Valley) and the towns under each, built from the data.
-  // New regions appear on their own as soon as a row carries a different region.
+  // Regions and the towns under each, from the data
   function areaGroups() {
     const groups = {}; const order = [];
     pageData.services.forEach(service => service.rows.forEach(place => {
@@ -1183,8 +1156,7 @@
     byId('flyers-box').hidden = flyers.length + events.length === 0;
     byId('guide-button').hidden = !pageData.guide;
 
-    // Services and Area belong to the Weekly schedule, so they appear only while
-    // it is on (they pop up when it's picked) and a tinted box groups them.
+    // Services and Area show only while the Weekly schedule is on
     byId('services-box').hidden = !showSchedule;
     const ag = areaGroups();
     byId('area-box').hidden = !showSchedule || !hasAreaChoice(ag.groups, ag.order);
@@ -1195,9 +1167,7 @@
       box.addEventListener('change', () => {
         const kind = box.dataset.kind;
         if (kind === 'file') {
-          // Flyers toggle on and off independently, so several can show at
-          // once. Picking any flyer clears the weekly schedule and the
-          // Resource Guide (each of those is a full document on its own).
+          // Flyers toggle on and off; picking one clears the schedule and the Resource Guide
           toggleIn(pickedFiles, box.value, box.checked);
           pickedServices.length = 0;
           setSchedule(false);
@@ -1211,7 +1181,7 @@
           selectScheduleOnly();
         }
         showMenus();
-        showResults(); // the flyer shows inline with its own Zoom buttons
+        showResults();
       });
     });
   }
@@ -1233,8 +1203,7 @@
     setPressed('guide-button', on);
   }
 
-  // One document at a time: show only the weekly schedule, clearing the
-  // Resource Guide and any flyer so a print is never a mix.
+  // Shows only the weekly schedule
   function selectScheduleOnly() {
     setSchedule(true);
     setGuide(false);
@@ -1251,9 +1220,7 @@
     applyZoom();
   }
 
-  // Tap a day's heading to highlight that whole column, so the visitor keeps
-  // track of which day they are reading even after scrolling or zooming in.
-  // Nothing is highlighted until they tap; tapping the same day clears it.
+  // Tapping a day heading highlights its column; tapping it again clears it
   function applyDaySelection() {
     document.querySelectorAll('.calendar .day-sel').forEach(el => el.classList.remove('day-sel'));
     if (selectedDay === null) return;
@@ -1276,10 +1243,7 @@
     });
   }
 
-  // Flyer / Resource Guide zoom. Several flyers can be on screen at once, so
-  // each one keeps its own level on its own images; zooming one leaves the
-  // others alone. The image starts fit to the screen (CSS); these buttons and
-  // finger-pinch read detail.
+  // Zoom for each flyer and the Resource Guide
   function zoomFilePages(pages, delta) {
     const current = parseFloat(pages.dataset.zoom || '1');
     const next = Math.min(3, Math.max(0.3, Math.round((current + delta) * 10) / 10));
@@ -1362,8 +1326,7 @@
       return html + '<p class="gray">' + clean(w.nothingToday) + '</p></section>';
     }
 
-    // One row per organization location (same name, address and phone).
-    // Rows follow the service order, then town (all areas) and name.
+    // One row per organization location, in service order, then town and name
     const rows = new Map();
     services.forEach((service, order) => service.places.forEach(place => {
       const key = [place.org, place.address, place.phone].map(v => String(v || '').trim()).join('|');
@@ -1446,10 +1409,7 @@
     if (select.value !== current) select.value = '';
   }
 
-  // Service radios: every service on the page, plus Other. Only one can be chosen,
-  // so a request never changes an organization's other services by accident.
-  // Values stay in English; the choice is kept when the language changes.
-  // On an update the organization's current services come first, tagged "(current)".
+  // Service choices: every service plus Other; on an update the organization's services come first
   // fresh: true when a new organization is chosen; picks its service when it has only one
   function showRequestServices(fresh) {
     const box = byId('request-services');
@@ -1496,8 +1456,7 @@
     byId('request-town-other-box').hidden = byId('request-town').value !== '__other__';
   }
 
-  // Weekly schedule: tap a day to set its hours. A day left with no time is closed.
-  // Day keys stay in English; what the submitter types is kept across language changes.
+  // Request form weekly hours: tap a day to set it, no time means closed
   const SCHED_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const scheduleState = {};
   let scheduleRaw = {};   // a day's current hours kept as text when the time picker cannot read them
@@ -1537,7 +1496,7 @@
   }
   function parseHoursText(text) {
     const parts = hoursParts(text);
-    if (parts.length === 1) {   // a single time means a one hour block, e.g. 5 PM becomes 5 PM to 6 PM
+    if (parts.length === 1) {   // a single time is a one hour block
       const only = parseOneTime(parts[0]);
       return only ? { open: only, close: addOneHour(only) } : null;
     }
@@ -1584,13 +1543,13 @@
     const curAddr = (place && place.address) || '';
     const curTown = (place && place.area) || '';
     let curStreet = curAddr;
-    if (curTown) {   // drop a trailing ", town" so the street field holds the street only
+    if (curTown) {
       const esc = curTown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       curStreet = curAddr.replace(new RegExp(',\\s*' + esc + '\\s*$', 'i'), '').trim();
     }
-    byId('request-update-address').value = curStreet;                        // street only, town split out
-    byId('request-update-town').value = curTown;                            // its town on file
-    byId('request-update-phone').value = (place && place.phone) || '';       // its phone on file, extension included
+    byId('request-update-address').value = curStreet;
+    byId('request-update-town').value = curTown;
+    byId('request-update-phone').value = (place && place.phone) || '';
     loadServiceSchedule();
   }
 
@@ -1855,8 +1814,7 @@
     return { file: file, pictures: pictures };
   }
 
-  // Downloads save as "Valley Connect - <file name>" so the brand carries over.
-  // The file's own name (with its extension) stays; no double prefix if it already has one.
+  // Download name: "Valley Connect - <file name>"
   function downloadName(name) {
     const base = String(name == null ? 'file' : name).trim() || 'file';
     return /^valley connect\b/i.test(base) ? base : 'Valley Connect - ' + base;
@@ -1898,14 +1856,11 @@
 
   // Renders the results area: schedule, then flyers as they load
   let showCount = 0;
-  // Holds the render that is running now, so Print can wait for the flyers to
-  // finish loading instead of firing on a half-drawn page.
+  // The render running now
   let currentRender = Promise.resolve();
-  // Print shows when there is something to print: the weekly schedule (with a
-  // service and an area chosen), or a flyer, event or the Resource Guide.
+  // Shows Print when there is something to print
   function showPrintButton() {
-    // The weekly schedule has its own Print button in the schedule tools row,
-    // so the toolbar button covers only the Resource Guide and flyers.
+    // The schedule has its own Print button
     const fileShown = showGuide || pickedFiles.length > 0;
     const button = byId('print-button');
     button.hidden = !fileShown;
@@ -1915,15 +1870,14 @@
       : w.printFlyer;
   }
 
-  // Every caller still calls showResults(); this records the running render in
-  // currentRender so Print (and anything else) can await it before acting.
+  // Records the running render in currentRender
   function showResults() {
     currentRender = runShowResults();
     return currentRender;
   }
   async function runShowResults() {
     const thisShow = ++showCount;
-    measurePicker(); // keep the sticky bar's offset in step with the toolbar height
+    measurePicker();
     showPrintButton();
     const w = words[language];
     const events = pageData.events || [];
@@ -1970,7 +1924,7 @@
       });
     }
 
-    const shareButton = byId('share-button'); // Share now sits beside Open today
+    const shareButton = byId('share-button');
     if (shareButton) shareButton.addEventListener('click', shareApp);
 
     const zoomOut = byId('zoom-out');
@@ -1982,17 +1936,17 @@
       const picked = pickedServices.length > 0 || pickedAreas.length > 0 || pickedRegions.length > 0 || pickedWho.length > 0;
       if (picked) printCurrent(); else openPrintHelp();
     });
-    applyZoom(); // keeps the visitor's zoom level after a redraw
+    applyZoom();
     if (showSchedule) { wireDaySelect(); applyDaySelection(); } // tap a day to highlight it
 
     for (let i = 0; i < files.length; i++) {
       const filled = await fileHtml(files[i], i);
-      if (thisShow !== showCount) return false; // superseded by a newer render
+      if (thisShow !== showCount) return false;
       const box = byId('file-' + i);
       box.innerHTML = filled;
-      markWide(box);       // flags landscape pages so they print sideways
-      wireFileZoom(box);   // Zoom buttons for this flyer / guide (its own level)
-      const fileShare = box.querySelector('.file-share'); // Share next to the Zoom on the top item
+      markWide(box);
+      wireFileZoom(box);
+      const fileShare = box.querySelector('.file-share');
       if (fileShare) fileShare.addEventListener('click', shareApp);
     }
     return true;
@@ -2046,11 +2000,10 @@
     setGuide(on);
     if (on) { setSchedule(false); pickedServices.length = 0; pickedFiles.length = 0; } // one thing at a time
     toggleMenu(null, false);
-    if (pageData) { showMenus(); showResults(); } // the guide shows inline with its own Zoom buttons
+    if (pageData) { showMenus(); showResults(); }
   });
 
-  // The sticky title/zoom bar sits under the toolbar; record the toolbar height
-  // so the bar pins right below it, not behind it.
+  // Pins the title and Zoom bar below the toolbar
   function measurePicker() {
     const picker = document.querySelector('.picker');
     if (picker) document.documentElement.style.setProperty('--picker-h', picker.offsetHeight + 'px');
@@ -2090,9 +2043,7 @@
     toggleMenu('who', byId('who-menu').hidden);
   });
 
-  // Wait until every flyer / guide image on screen has finished loading, so the
-  // print isn't fired on a half-drawn page. The schedule has no images, so this
-  // returns at once for it.
+  // Waits for every flyer image on screen to load
   function resultsImagesReady() {
     const imgs = [...document.querySelectorAll('#results img')];
     return Promise.all(imgs.map(img => img.complete ? Promise.resolve() :
@@ -2103,10 +2054,9 @@
   }
   async function printCurrent() {
     toggleMenu(null, false);
-    // Print whatever is already on screen (schedule, Resource Guide or flyers);
-    // don't re-fetch, or the flyer images would reload and print blank.
-    await currentRender;        // let the flyers finish loading first
-    await resultsImagesReady(); // then wait for their images to decode
+    // Prints what is on screen
+    await currentRender;
+    await resultsImagesReady();
     window.print();
   }
   byId('print-button').addEventListener('click', printCurrent);
@@ -2258,7 +2208,7 @@
     try {
       if (navigator.share) { await navigator.share({ title: 'Valley Connect', url: url }); return; }
     } catch (e) {
-      if (e && e.name === 'AbortError') return; // the person cancelled the share sheet
+      if (e && e.name === 'AbortError') return;
     }
     try {
       await navigator.clipboard.writeText(url);
@@ -2277,8 +2227,7 @@
     setTimeout(() => { delete link.dataset.busy; }, 1500);
   });
 
-  // Request type: a second tap on the chosen type clears it, so the user can back
-  // out; switching type keeps whatever was already typed (hidden fields hold their values)
+  // Request type: tapping the chosen type again clears it
   let lastRequestKind = '';
   function applyRequestKind() {
     const kind = checkedValue('request-kind');
@@ -2317,7 +2266,7 @@
     renderScheduleDays();
   });
   byId('request-schedule-editor').addEventListener('click', e => {
-    if (e.target === byId('request-schedule-editor')) { closeEditor(); return; } // tapped outside the card
+    if (e.target === byId('request-schedule-editor')) { closeEditor(); return; }
     if (!scheduleSelected) return;
     if (e.target.id === 'sched-edit-done') { closeEditor(); return; }
     if (e.target.id === 'sched-edit-clear') {
