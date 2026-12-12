@@ -504,6 +504,13 @@
           <legend id="request-schedule-label"></legend>
           <p id="request-schedule-hint" class="sched-hint"></p>
           <div id="request-schedule-days" class="sched-days"></div>
+          <!-- New: how people get the selected service -->
+          <fieldset class="choices" id="request-access">
+            <legend id="request-access-label"></legend>
+            <label><input type="checkbox" name="request-access" value="Walk-in"> <span id="request-walkin-label"></span></label>
+            <label><input type="checkbox" name="request-access" value="Appointment"> <span id="request-appointment-label"></span></label>
+            <label><input type="checkbox" name="request-access" value="Through 211"> <span id="request-211-label"></span></label>
+          </fieldset>
           <p id="request-service-save-box" class="sched-save" hidden><button type="button" class="button" id="request-service-save"></button></p>
           <p id="request-service-undo-box" hidden><button type="button" class="link-button" id="request-service-undo"></button></p>
           <div id="request-schedule-editor" class="sched-modal" role="dialog" aria-modal="true" hidden>
@@ -522,12 +529,6 @@
         </div>
         <!-- New: the rest of the registration fields -->
         <div id="request-new-box" hidden>
-          <fieldset class="choices" id="request-access">
-            <legend id="request-access-label"></legend>
-            <label><input type="radio" name="request-access" value="Walk-in"> <span id="request-walkin-label"></span></label>
-            <label><input type="radio" name="request-access" value="Appointment"> <span id="request-appointment-label"></span></label>
-            <label><input type="radio" name="request-access" value="Walk-in and appointment"> <span id="request-both-label"></span></label>
-          </fieldset>
           <label><span id="request-address-label"></span>
             <input id="request-address" type="text" maxlength="200" autocomplete="street-address"></label>
           <label><span id="request-town-label"></span>
@@ -668,10 +669,11 @@
       serviceIntentUpdate: 'You are updating a service this organization already offers.',
       serviceIntentAdd: 'You are adding a new service to this organization.',
       requestOther: 'Other',
-      requestAccess: 'Walk-in or appointment',
-      requestWalkIn: 'Walk-in',
-      requestAppointment: 'Appointment',
-      requestBoth: 'Both',
+      requestAccess: 'How do people get this service? Select all that apply.',
+      requestWalkIn: 'Walk-ins welcome',
+      requestAppointment: 'Appointment needed',
+      requestBy211: 'Through a 211 referral',
+      reviewAccess: 'How people get it',
       requestAddress: 'Street address',
       requestTown: 'City',
       requestTownPick: 'Select a city',
@@ -795,10 +797,11 @@
       serviceIntentUpdate: 'Está actualizando un servicio que esta organización ya ofrece.',
       serviceIntentAdd: 'Está agregando un servicio nuevo a esta organización.',
       requestOther: 'Otro',
-      requestAccess: 'Sin cita o con cita',
-      requestWalkIn: 'Sin cita',
-      requestAppointment: 'Con cita',
-      requestBoth: 'Ambos',
+      requestAccess: '¿Cómo se recibe este servicio? Seleccione todo lo que aplique.',
+      requestWalkIn: 'Se atiende sin cita',
+      requestAppointment: 'Se necesita cita',
+      requestBy211: 'Por referido del 211',
+      reviewAccess: 'Cómo se recibe',
       requestAddress: 'Dirección',
       requestTown: 'Ciudad',
       requestTownPick: 'Seleccione una ciudad',
@@ -1015,7 +1018,7 @@
     byId('request-access-label').textContent = w.requestAccess;
     byId('request-walkin-label').textContent = w.requestWalkIn;
     byId('request-appointment-label').textContent = w.requestAppointment;
-    byId('request-both-label').textContent = w.requestBoth;
+    byId('request-211-label').textContent = w.requestBy211;
     byId('request-person-label').textContent = w.requestPerson;
     byId('request-email-label').textContent = w.requestEmail;
     byId('request-address-label').textContent = w.requestAddress;
@@ -1570,11 +1573,16 @@
     });
     return out;
   }
-  // Saves the hours on screen to the service being edited
+  // Saves the hours and access choices on screen to the service being edited
   function keepServiceEdit() {
     if (!editingService || !serviceEdits[editingService]) return;
     serviceEdits[editingService].state = JSON.parse(JSON.stringify(scheduleState));
     serviceEdits[editingService].raw = Object.assign({}, scheduleRaw);
+    serviceEdits[editingService].access = [...document.querySelectorAll('input[name="request-access"]:checked')].map(input => input.value);
+  }
+  // Checks the access boxes in the list, clears the rest
+  function setAccessChecks(list) {
+    document.querySelectorAll('input[name="request-access"]').forEach(input => { input.checked = list.includes(input.value); });
   }
   // True when a service's hours differ from what they started as
   function serviceChanged(name) {
@@ -1698,9 +1706,11 @@
       serviceEdits[service] = {
         state: JSON.parse(JSON.stringify(scheduleState)),
         raw: Object.assign({}, scheduleRaw),
+        access: [],
         original: JSON.stringify(scheduleTexts(scheduleState, scheduleRaw))
       };
     }
+    setAccessChecks(service ? serviceEdits[service].access : []);
     showRequestServices();
     showRequestFields();
     showRequestSchedule();
@@ -1806,6 +1816,7 @@
     byId('request-details-label').textContent = kind === 'new' ? words[language].requestDescription : words[language].requestChange;
     const sched = byId('request-schedule');
     byId('request-schedule-label').textContent = scheduleLegend();
+    byId('request-access').hidden = kind !== 'new';
     // Saved line after Save, until another service is selected
     const savedLine = byId('request-service-saved');
     savedLine.hidden = !(kind && savedService && !checkedValue('request-service'));
@@ -1855,7 +1866,6 @@
     const details = byId('request-details').value.trim();
     const services = changedServices();
     if (missingItems().length) { openMissing(); return; }
-    const access = checkedValue('request-access');
     const person = byId('request-person').value.trim();
     const email = byId('request-email').value.trim();
     const address = byId('request-address').value.trim();
@@ -1870,7 +1880,7 @@
     const request = { kind: kind, org: org, details: details, name: person, email: email, website: '' };
     request.serviceHours = services.map(name => ({ service: name, schedule: scheduleTexts(serviceEdits[name].state, serviceEdits[name].raw) }));
     if (kind === 'new') {
-      request.access = access;
+      request.serviceHours.forEach(entry => { entry.access = serviceEdits[entry.service].access.join(', '); });
       request.address = zip ? address + ' ' + zip : address; request.town = town; request.phone = phone;
     }
     if (kind === 'update') { request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
@@ -1933,18 +1943,19 @@
   function openReview() {
     const w = words[language];
     const r = pendingRequest;
-    const accessWords = { 'Walk-in': w.requestWalkIn, 'Appointment': w.requestAppointment, 'Walk-in and appointment': w.requestBoth };
+    const accessWords = { 'Walk-in': w.requestWalkIn, 'Appointment': w.requestAppointment, 'Through 211': w.requestBy211 };
     let html = '<p>' + clean(w.reviewIntro) + '</p>' +
       reviewLine(w.reviewType, r.kind === 'new' ? w.requestNew : w.requestUpdate) +
       reviewLine(w.reviewOrg, r.org);
-    if (r.kind === 'new') html += reviewLine(w.requestAccess, accessWords[r.access]);
     html += reviewLine(w.requestAddress, r.address) + reviewLine(w.requestTown, r.town) + reviewLine(w.requestPhone, r.phone);
     html += '<h3>' + clean(w.requestServices) + '</h3>';
     if (r.serviceHours.length) {
       html += '<ul class="org-services">';
       r.serviceHours.forEach(entry => {
         const name = entry.service === 'Other' ? w.requestOther : serviceName(entry.service);
-        html += '<li><strong>' + clean(name) + '</strong><ul class="org-hours">';
+        html += '<li><strong>' + clean(name) + '</strong>';
+        if (entry.access) html += reviewLine(w.reviewAccess, entry.access.split(', ').map(a => accessWords[a]).join(', '));
+        html += '<ul class="org-hours">';
         SCHED_KEYS.forEach((day, i) => {
           const text = entry.schedule[day] === 'Closed' ? w.requestClosed : entry.schedule[day];
           html += '<li>' + clean(w.days[i]) + ': ' + clean(text) + '</li>';
@@ -2553,6 +2564,7 @@
     if (radio) radio.checked = false;
     editingService = '';
     resetSchedule();
+    setAccessChecks([]);
     savedService = name;
     showRequestServices();
     showRequestFields();

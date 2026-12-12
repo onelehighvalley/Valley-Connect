@@ -265,6 +265,7 @@ function addServicesRows_(org, services, info) {
     put('notes', info.notes);
     if (col('include') >= 0) rowValues[col('include')] = info.hidden ? 'No' : 'Yes';
     if (col('walk-in') >= 0) rowValues[col('walk-in')] = walk;
+    if (/211/.test(info.access || '')) put('who', 'Only through 211');   // 211 referral tag
     DAY_KEYS.forEach((key, i) => {
       const value = schedule[key];
       if (dayCols[i] >= 0 && value && value !== 'Closed') rowValues[dayCols[i]] = asText_(value);
@@ -526,7 +527,7 @@ function getFlyerFile(fileId) {
 // Requests sheet: update / new organization requests sent from the page form
 // ---------------------------------------------------------------------------
 const REQUESTS_TAB = 'Update/New Organization Requests';
-const ACCESS_TYPES = ['Walk-in', 'Appointment', 'Walk-in and appointment'];
+const ACCESS_TYPES = ['Walk-in', 'Appointment', 'Through 211'];
 const DAY_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY_PREFIXES = DAY_KEYS.map(d => d.toLowerCase()); // Services sheet day column prefixes
 const REQUEST_STATUSES = ['Pending', 'Approved', 'Rejected'];
@@ -580,7 +581,7 @@ function notifyError_(where, err) {
 
 // Visitor function: checks, saves and emails a request from the page form
 // Update: { kind: 'update', org, serviceHours: [{ service, schedule }], address, town, phone, details, name, email }
-// New:    { kind: 'new', org, serviceHours: [{ service, schedule }], access, address, town, phone, details, name, email }
+// New:    { kind: 'new', org, serviceHours: [{ service, schedule, access }], address, town, phone, details, name, email }
 // Saves one Requests row per service
 function submitRequest(form) {
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('invalid');
@@ -598,7 +599,6 @@ function submitRequest(form) {
   const entries = checkServiceHours_(form.serviceHours, data);
   if (!entries.length) throw new Error('invalid');
   const openDays = sched => DAY_KEYS.filter(d => sched[d] && sched[d] !== 'Closed').length;
-  let access = '';
   let address = '';
   let town = '';
   let phone = '';
@@ -615,8 +615,7 @@ function submitRequest(form) {
     }
   } else {
     if (entries.some(entry => !openDays(entry.sched))) throw new Error('invalid');
-    // Optional: access, address, town and phone
-    access = ACCESS_TYPES.includes(form.access) ? form.access : '';
+    // Optional: address, town and phone
     address = cleanInput_(form.address, 200);
     town = cleanInput_(form.town, 60);
     phone = cleanInput_(form.phone, 30);
@@ -635,7 +634,7 @@ function submitRequest(form) {
     const sheet = requestsSheet_();
     const received = new Date();
     entries.forEach(entry => {
-      sheet.appendRow([received, kind, asText_(org), asText_(entry.service), access,
+      sheet.appendRow([received, kind, asText_(org), asText_(entry.service), kind === 'New organization' ? entry.access : '',
         asText_(address), asText_(town), asText_(phone), ...DAY_KEYS.map(d => asText_(entry.sched[d] || '')),
         asText_(details), asText_(name), asText_(email), 'Pending']);
     });
@@ -652,8 +651,7 @@ function submitRequest(form) {
       'and do not open links in it.\n\n' +
       'Request: ' + kind + '\n' + 'Organization: ' + org + '\n';
     if (kind === 'New organization') {
-      body += 'Walk-in or appointment: ' + access + '\n' +
-        'Address: ' + address + '\n' + 'Town: ' + town + '\n' +
+      body += 'Address: ' + address + '\n' + 'Town: ' + town + '\n' +
         'Phone: ' + phone + '\n';
     }
     if (kind === 'Update') {
@@ -664,6 +662,7 @@ function submitRequest(form) {
     entries.forEach(entry => {
       const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (entry.sched[d] || 'Closed')).join('\n');
       body += '\n' + entry.service + ' hours (applied when you approve its row):\n' + schedLines + '\n';
+      if (kind === 'New organization') body += '  How people get it: ' + entry.access + '\n';
     });
     body += '\n' + details + '\n\n' + 'Name: ' + name + '\n' + 'Email: ' + email + '\n\n' +
       'Saved in the ' + REQUESTS_TAB + ' tab, ' + where + ', one row per service. Set a row\'s Status to Approved to publish it.';
@@ -689,7 +688,8 @@ function checkServiceHours_(list, data) {
     const service = String(item.service || '');
     if (!allowed.includes(service) || seen.includes(service)) throw new Error('invalid');
     seen.push(service);
-    return { service: service, sched: parseSchedule_(item.schedule) };
+    const access = ACCESS_TYPES.filter(type => String(item.access || '').split(', ').includes(type)).join(', ');
+    return { service: service, sched: parseSchedule_(item.schedule), access: access };
   });
 }
 
