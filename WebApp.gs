@@ -422,72 +422,21 @@ function clearPageCache_() {
   try { CacheService.getScriptCache().remove(PAGE_CACHE_KEY); } catch (err) { /* cache expires on its own */ }
 }
 
-// Walk-in? column: referral-only places stay off the weekly schedule
-
-function setupWalkIns() {
-  ownerOnly_();
-  const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
-  const headers = headersOf_(sheet);
-
-  // Walk-in? column: add if missing, set No where notes mention a referral
-  let walkCol = headers.findIndex(h => h.startsWith('walk-in')) + 1;
-  if (!walkCol) {
-    walkCol = headers.length + 1;
-    sheet.getRange(1, walkCol).setValue('Walk-in?').setFontWeight('bold');
-    headers.push('walk-in?');
-  }
-  const notesCol = headers.findIndex(h => h.startsWith('notes')) + 1;
-  const orgCol = headers.findIndex(h => h.startsWith('organization')) + 1;
-  const lastRow = sheet.getLastRow();
-  if (notesCol && lastRow > 1) {
-    const notes = sheet.getRange(2, notesCol, lastRow - 1, 1).getDisplayValues();
-    const walk = sheet.getRange(2, walkCol, lastRow - 1, 1).getDisplayValues();
-    const orgs = sheet.getRange(2, orgCol, lastRow - 1, 1).getDisplayValues();
-    const column = [];
-    let changed = false;
-    notes.forEach((note, i) => {
-      if (walk[i][0].trim()) { column.push([walk[i][0]]); return; } // keep existing values
-      if (/no walk-?ins?|coordinated entry referral/i.test(note[0])) {
-        column.push(['No']);
-        changed = true;
-        Logger.log('Walk-in? set to No: ' + orgs[i][0]);
-      } else {
-        column.push(['']);
-      }
-    });
-    if (changed) sheet.getRange(2, walkCol, column.length, 1).setValues(column);
-  }
-
-  Logger.log('Walk-in? column is set. Referral-only places will stay off the walk-in schedule.');
-}
-
 // Who it serves column: groups a place is for, shown as tags on the page.
 
 const WHO_CHOICES = ['Everyone', 'Adults 18 and older', 'Men', 'Women', 'Families with children', 'Youth 12 to 17', 'Veterans', 'Only through 211'];
 
-// Fills empty cells from the notes and organization name
-const WHO_FROM_NOTES = [
-  { group: 'Adults 18 and older', test: /18\+|single adults|\badults\b/i },
-  { group: 'Men', test: /\bmen only\b|\bmen 18|\(men\b/i },
-  { group: 'Women', test: /\bwomen\b|pregnant/i },
-  { group: 'Families with children', test: /families with children/i },
-  { group: 'Youth 12 to 17', test: /ages 12|boys and girls/i },
-  { group: 'Veterans', test: /veteran/i },
-  { group: 'Only through 211', test: /through 211|turning point/i }
-];
-
+// Adds the Who it serves column if missing and puts the dropdown on it
 function setupWhoItServes() {
   ownerOnly_();
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
-  let headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]
-    .map(h => h.trim().toLowerCase());
+  const headers = headersOf_(sheet);
 
   // Who it serves column: add if missing
   let whoCol = headers.findIndex(h => h.startsWith('who')) + 1;
   if (!whoCol) {
     whoCol = headers.length + 1;
     sheet.getRange(1, whoCol).setValue('Who it serves').setFontWeight('bold');
-    headers.push('who it serves');
   }
 
   // Dropdown on the whole column; two groups can be typed with a comma
@@ -499,33 +448,7 @@ function setupWhoItServes() {
     .build();
   sheet.getRange(2, whoCol, rows, 1).setDataValidation(rule);
 
-  // Empty cells: suggested groups from notes and name, existing values kept
-  const notesCol = headers.findIndex(h => h.startsWith('notes')) + 1;
-  const orgCol = headers.findIndex(h => h.startsWith('organization')) + 1;
-  const lastRow = sheet.getLastRow();
-  if (notesCol && orgCol && lastRow > 1) {
-    const notes = sheet.getRange(2, notesCol, lastRow - 1, 1).getDisplayValues();
-    const orgs = sheet.getRange(2, orgCol, lastRow - 1, 1).getDisplayValues();
-    const who = sheet.getRange(2, whoCol, lastRow - 1, 1).getDisplayValues();
-    const column = [];
-    let changed = false;
-    notes.forEach((note, i) => {
-      if (who[i][0].trim()) { column.push([who[i][0]]); return; }
-      const text = orgs[i][0] + '. ' + note[0];
-      const found = WHO_FROM_NOTES.filter(g => g.test.test(text)).map(g => g.group);
-      const groups = /domestic violence/i.test(text) ? found.filter(g => g === 'Only through 211')
-        : /\bmen and women/i.test(text) ? ['Adults 18 and older'].concat(found.filter(g => g === 'Only through 211'))
-        : found;
-      column.push([groups.join(', ')]);
-      if (groups.length) {
-        changed = true;
-        Logger.log('Who it serves set to ' + groups.join(', ') + ': ' + orgs[i][0]);
-      }
-    });
-    if (changed) sheet.getRange(2, whoCol, column.length, 1).setValues(column);
-  }
-
-  Logger.log('Who it serves column is set. Check the suggested groups, blank means open to everyone.');
+  Logger.log('Who it serves column is set. Blank means open to everyone.');
 }
 
 // Visitor function: returns the published data the page shows (cached)
@@ -883,7 +806,7 @@ function setupBackup() {
 
   // One daily trigger around 3 AM
   ScriptApp.getProjectTriggers()
-    .filter(trigger => ['weeklyBackup', 'dailyBackup'].includes(trigger.getHandlerFunction()))
+    .filter(trigger => trigger.getHandlerFunction() === 'dailyBackup')
     .forEach(trigger => ScriptApp.deleteTrigger(trigger));
   ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(3).create();
 
