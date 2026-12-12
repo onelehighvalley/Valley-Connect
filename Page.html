@@ -715,6 +715,7 @@
       missingIntro: 'Add these to review your request:',
       missingKind: 'Choose new or update',
       missingHours: 'Hours for at least one service',
+      missingChange: 'A change to hours, address, town or phone',
       missingOk: 'OK',
       requestSent: 'Thank you. Your request was sent.',
       requestBusy: 'Too many requests right now. Please try again later.',
@@ -844,6 +845,7 @@
       missingIntro: 'Agregue esto para revisar su solicitud:',
       missingKind: 'Elija nueva o actualizar',
       missingHours: 'Horario de al menos un servicio',
+      missingChange: 'Un cambio en el horario, la dirección, el pueblo o el teléfono',
       missingOk: 'OK',
       requestSent: 'Gracias. Su solicitud fue enviada.',
       requestBusy: 'Hay demasiadas solicitudes ahora. Intente más tarde.',
@@ -1131,11 +1133,11 @@
         const value = box.value;
         if (box.dataset.kind === 'region') {
           toggleIn(pickedRegions, value, box.checked);
-          // A whole region clears its own towns (can't mix a region with its towns)
+          // A whole region clears its own towns
           if (box.checked) groups[value].forEach(town => toggleIn(pickedAreas, town, false));
         } else { // a single town
           toggleIn(pickedAreas, value, box.checked);
-          // Picking a town drops its region, so the two are never both on
+          // Picking a town drops its region
           if (box.checked) toggleIn(pickedRegions, box.dataset.region, false);
         }
         selectScheduleOnly(); // picking an area shows only the schedule
@@ -1366,7 +1368,7 @@
       pickedWho.length ? [whoNames().join(', ')] : []).join(' · ');
     // Heading line: services shown, change link, Open today button
     const shown = pickedServices.length === 0 ? w.allServicesShown : pickedServices.map(serviceName).join(', ');
-    // Heading + Zoom stay pinned while scrolling (sticky-head); the rest scrolls away
+    // Heading and Zoom stay pinned while scrolling
     let html = '<section class="item schedule">' +
       '<div class="sticky-head"><h2>' + clean(heading) + '</h2></div>' +
       '<div class="schedule-tools"><p class="showing">' + clean(w.showing) + ': ' + clean(shown) +
@@ -1556,6 +1558,7 @@
   let serviceEdits = {};
   let editingService = '';
   let savedService = '';   // service whose hours were just saved
+  let updateOriginal = { address: '', street: '', town: '', phone: '' };   // address, town and phone on file for the update
   function resetServiceEdits() {
     serviceEdits = {};
     editingService = '';
@@ -1600,6 +1603,32 @@
   function changedServices() {
     keepServiceEdit();
     return [...document.querySelectorAll('input[name="request-service"]')].map(input => input.value).filter(serviceChanged);
+  }
+  // Update: the address, town and phone that differ from what is on file; blank fields count as no change
+  function contactChanges() {
+    const out = {};
+    if (checkedValue('request-kind') !== 'update' || !byId('request-org').value) return out;
+    const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+    const street = byId('request-update-address').value.trim();
+    const town = byId('request-update-town').value.trim();
+    const phone = byId('request-update-phone').value.trim();
+    const townOnAddress = updateOriginal.address !== updateOriginal.street;
+    if (street && !same(street, updateOriginal.street)) out.address = townOnAddress ? street + ', ' + (town || updateOriginal.town) : street;
+    if (town && !same(town, updateOriginal.town)) {
+      out.town = town;
+      if (townOnAddress && !out.address) out.address = (street || updateOriginal.street) + ', ' + town;
+    }
+    if (phone && !same(phone, updateOriginal.phone)) out.phone = phone;
+    return out;
+  }
+  // Update: only the days that differ from the current hours
+  function changedDays(name) {
+    const edit = serviceEdits[name];
+    const now = scheduleTexts(edit.state, edit.raw);
+    const before = JSON.parse(edit.original);
+    const out = {};
+    SCHED_KEYS.forEach(day => { if (now[day] !== before[day]) out[day] = now[day]; });
+    return out;
   }
 
   // Reads a stored hours text like "7 PM–7 AM" back into 24 hour values for the time pickers
@@ -1685,6 +1714,7 @@
     byId('request-update-address').value = curStreet;
     byId('request-update-town').value = curTown;
     byId('request-update-phone').value = (place && place.phone) || '';
+    updateOriginal = { address: curAddr, street: curStreet, town: curTown, phone: (place && place.phone) || '' };
     loadServiceSchedule();
   }
 
@@ -1818,7 +1848,7 @@
     }
     // Address and phone editing show for an update once an organization is chosen
     byId('request-update-box').hidden = !orgPicked;
-    // Update: the rest of the form (change box, name, email, send) stays hidden until a service is chosen
+    // Update: the rest of the form (change box, name, email, send) shows once an organization is chosen
     byId('request-tail').hidden = kind === 'new' ? false : !orgPicked;
     byId('request-details-label').textContent = kind === 'new' ? words[language].requestDescription : words[language].requestChange;
     const sched = byId('request-schedule');
@@ -1880,17 +1910,14 @@
     const town = townPick === '__other__' ? byId('request-town-other').value.trim() : townPick;
     const zip = byId('request-zip').value.trim();
     const phone = byId('request-phone').value.trim();
-    const updateAddress = byId('request-update-address').value.trim();
-    const updateTown = byId('request-update-town').value.trim();
-    const updatePhone = byId('request-update-phone').value.trim();
     status.textContent = '';
     const request = { kind: kind, org: org, details: details, name: person, email: email, website: '' };
-    request.serviceHours = services.map(name => ({ service: name, schedule: scheduleTexts(serviceEdits[name].state, serviceEdits[name].raw) }));
+    request.serviceHours = services.map(name => ({ service: name, schedule: kind === 'update' ? changedDays(name) : scheduleTexts(serviceEdits[name].state, serviceEdits[name].raw) }));
     if (kind === 'new') {
       request.serviceHours.forEach(entry => { entry.access = serviceEdits[entry.service].access.join(', '); });
       request.address = zip ? address + ' ' + zip : address; request.town = town; request.phone = phone;
     }
-    if (kind === 'update') { request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
+    if (kind === 'update') Object.assign(request, contactChanges());
     pendingRequest = request;
     openReview();
   }
@@ -1903,7 +1930,8 @@
     const list = [];
     const org = (kind === 'update' ? byId('request-org').value : byId('request-name').value).trim();
     if (!org) list.push(kind === 'update' ? w.requestPickOrg : w.requestOrgName);
-    if (!changedServices().length) list.push(w.missingHours);
+    if (kind === 'new' && !changedServices().length) list.push(w.missingHours);
+    if (kind === 'update' && !changedServices().length && !Object.keys(contactChanges()).length) list.push(w.missingChange);
     if (!byId('request-person').value.trim()) list.push(w.requestPerson);
     const email = byId('request-email').value.trim();
     if (!email) list.push(w.requestEmail);
@@ -1964,6 +1992,7 @@
         if (entry.access) html += reviewLine(w.reviewAccess, entry.access.split(', ').map(a => accessWords[a]).join(', '));
         html += '<ul class="org-hours">';
         SCHED_KEYS.forEach((day, i) => {
+          if (!(day in entry.schedule)) return;
           const text = entry.schedule[day] === 'Closed' ? w.requestClosed : entry.schedule[day];
           html += '<li>' + clean(w.days[i]) + ': ' + clean(text) + '</li>';
         });
@@ -2019,7 +2048,7 @@
     }
   }
 
-  // Loads the pdf.js worker only if its hash matches (Subresource Integrity), then runs it from a blob URL
+  // Loads the pdf.js worker when its hash matches and runs it from a blob URL
   const PDF_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
   const PDF_WORKER_HASH = 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2';
   let pdfWorkerPromise = null;
@@ -2037,7 +2066,7 @@
   async function pdfPages(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     if (!pdfjsLib.GlobalWorkerOptions.workerPort) pdfjsLib.GlobalWorkerOptions.workerPort = await pdfWorker();
-    // isEvalSupported: false closes CVE-2024-4367 (script in a crafted PDF font) in pdf.js 3.x
+    // Turns off eval in pdf.js
     const pdf = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
 
     const pictures = [];
@@ -2053,7 +2082,7 @@
     return pictures;
   }
 
-  // Adds class "wide" to pictures wider than tall, so they print on landscape pages
+  // Adds class "wide" to pictures wider than tall
   function markWide(box) {
     box.querySelectorAll('img').forEach(img => {
       const check = () => img.classList.toggle('wide', img.naturalWidth > img.naturalHeight);
@@ -2061,7 +2090,7 @@
     });
   }
 
-  // Caches the fetch promise so concurrent requests share one server call
+  // One server call per flyer, shared by every request for it
   function getFlyer(id) {
     if (!savedFlyers[id]) {
       savedFlyers[id] = loadFlyer(id).catch(error => {
@@ -2224,7 +2253,7 @@
   async function fileHtml(flyer, index) {
     const title = fileName(flyer);
     const w = words[language];
-    // Title on the left; on the top item, Share then Zoom on the right (Zoom is the same control as the calendar)
+    // Title on the left; on the top item, Share then Zoom on the right
     const shareBtn = index === 0 ? '<button class="button outline share file-share">' + clean(w.share) + '</button>' : '';
     const head = '<div class="file-head sticky-head"><h3>' + clean(title) + '</h3>' + shareBtn +
       '<span class="zoom"><span class="zoom-label">' + clean(w.zoom) + '</span>' +
@@ -2272,7 +2301,7 @@
     if (pageData) { showMenus(); showResults(); }
   });
 
-  // Pins the title and Zoom bar below the toolbar
+  // Saves the toolbar height for the pinned title and Zoom bar
   function measurePicker() {
     const picker = document.querySelector('.picker');
     if (picker) document.documentElement.style.setProperty('--picker-h', picker.offsetHeight + 'px');
@@ -2507,7 +2536,7 @@
   }
   document.querySelectorAll('input[name="request-kind"]').forEach(radio => {
     radio.addEventListener('change', applyRequestKind);
-    // A second tap on the chosen type clears it, so the user can back out
+    // A second tap on the chosen type clears it
     radio.addEventListener('click', () => {
       if (radio.checked && radio.value === lastRequestKind) {
         radio.checked = false;

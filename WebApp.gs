@@ -8,7 +8,7 @@ const MAX_REQUESTS_PER_HOUR = 20; // public form cap per hour
 const MAX_REQUESTS_PER_DAY = 50;  // public form cap per day
 const MAX_REQUESTS_PER_EMAIL = 5; // cap per email address every 6 hours
 const PAGE_CACHE_KEY = 'page-data';
-const PAGE_CACHE_SECONDS = 300;   // visitors see sheet changes within 5 minutes
+const PAGE_CACHE_SECONDS = 300;   // page data cache, 5 minutes
 const FLYER_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']; // no SVG
 const MAX_ERROR_EMAILS_PER_DAY = 10; // cap on error emails per day
 
@@ -198,7 +198,7 @@ function onRequestEdit_(sheet, e) {
   });
 }
 
-// Applies one approved request: New adds Services rows, Update sets one service's hours
+// Applies one approved request: New adds Services rows, Update sets one service's hours and the address, town and phone
 function approveRequest_(sheet, row) {
   const headers = sheet.getRange(1, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
   const values = sheet.getRange(row, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
@@ -210,15 +210,30 @@ function approveRequest_(sheet, row) {
     const org = get('Organization');
     const service = get('Services');
     if (!org) { statusCell.setNote('Could not update: missing organization.'); return; }
-    if (!service || service === 'Other' || service.includes(',')) { statusCell.setNote('Could not update hours: pick one service, or make the change in Services by hand.'); return; }
     const days = {};
-    DAY_KEYS.forEach(d => { days[d] = get(d); });
-    if (!DAY_KEYS.some(d => days[d])) { statusCell.setNote('Could not update: no hours were sent.'); return; }
-    const result = updateServicesRows_(org, service, days);
+    DAY_KEYS.forEach(d => { const v = get(d); if (v) days[d] = v; });
+    const contact = { address: get('Address'), area: get('Town'), phone: get('Phone') };
+    const hasHours = Object.keys(days).length > 0;
+    const hasContact = Boolean(contact.address || contact.area || contact.phone);
+    if (!hasHours && !hasContact) { statusCell.setNote('Could not update: no changes were sent.'); return; }
+    if (!orgListed_(org)) { statusCell.setNote('Could not update: ' + org + ' is not in Services.'); return; }
+    const oneService = service && service !== 'Other' && !service.includes(',');
+    const contactResult = hasContact ? updateContact_(org, contact) : { changed: [], mixed: [] };
+    const changed = contactResult.changed;
+    const result = hasHours && oneService ? updateServicesRows_(org, service, days) : '';
     clearPageCache_();
-    statusCell.setNote(result === 'updated' ? 'Updated ' + service + ' hours for ' + org + ' on ' + new Date().toDateString() + '.'
-      : result === 'added' ? 'Added ' + service + ' for ' + org + ' on ' + new Date().toDateString() + '. Check the new row in Services.'
-      : 'Could not update: ' + org + ' is not in Services.');
+    const date = new Date().toDateString();
+    const done = [];
+    if (result === 'updated') done.push(service + ' hours');
+    if (changed.length) done.push(changed.join(', '));
+    let note = result === 'added' ? 'Added ' + service + ' for ' + org + ' on ' + date + '. Check the new row in Services.'
+        + (changed.length ? ' Also updated ' + changed.join(', ') + '.' : '')
+      : done.length ? 'Updated ' + done.join(' and ') + ' for ' + org + ' on ' + date + '.'
+      : contactResult.mixed.length || (hasHours && !oneService) ? 'Nothing applied.'
+      : 'No changes needed: Services already matches this request.';
+    if (hasHours && !oneService) note += ' Hours not applied: pick one service, or make the change in Services by hand.';
+    if (contactResult.mixed.length) note += ' Not applied: ' + contactResult.mixed.join(', ') + ' (' + org + ' has more than one in Services), set it by hand.';
+    statusCell.setNote(note);
     return;
   }
   if (get('Type') !== 'New organization') {
@@ -302,7 +317,7 @@ function addServicesRows_(org, services, info) {
   return services.join(', ');
 }
 
-// Sets an organization's hours for one service, adding the row if missing; returns 'updated', 'added' or ''
+// Sets an organization's hours for one service on the days sent, adding the row if missing; returns 'updated', 'added' or ''
 function updateServicesRows_(org, service, days) {
   const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
   if (!sheet || sheet.getLastRow() < 2) return '';
@@ -324,9 +339,9 @@ function updateServicesRows_(org, service, days) {
   let updated = false;
   grid.forEach((rowValues, idx) => {
     if (!same(rowValues[orgCol], org) || !same(rowValues[serviceCol], service)) return;
-    // Writes only the day cells
+    // Writes only the day cells sent in the request
     DAY_KEYS.forEach((key, i) => {
-      if (dayCols[i] < 0) return;
+      if (dayCols[i] < 0 || !(key in days)) return;
       const value = days[key];
       sheet.getRange(idx + 2, dayCols[i] + 1).setValue((value && value !== 'Closed') ? asText_(value) : '');
     });
@@ -341,6 +356,40 @@ function updateServicesRows_(org, service, days) {
   setDays(rowValues);
   sheet.appendRow(rowValues);
   return 'added';
+}
+
+// Sets the address, town and phone on every Services row of an organization; a field that differs between its rows is left as is
+// Returns { changed: names set, mixed: names left as is }
+function updateContact_(org, contact) {
+  const sheet = SpreadsheetApp.getActive().getSheetByName('Services');
+  const result = { changed: [], mixed: [] };
+  if (!sheet || sheet.getLastRow() < 2) return result;
+  const headers = headersOf_(sheet);
+  const col = prefix => headers.findIndex(h => h.startsWith(prefix));
+  const orgCol = col('organization');
+  if (orgCol < 0) return result;
+  const lower = value => String(value || '').trim().toLowerCase();
+  const street = (address, area) => {
+    const esc = String(area || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return esc ? lower(address).replace(new RegExp(',\\s*' + lower(esc) + '$'), '') : lower(address);
+  };
+  const fields = [['address', 'address'], ['area', 'town'], ['phone', 'phone']];
+  const grid = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getDisplayValues();
+  const orgRows = grid.map((rowValues, idx) => ({ rowValues, idx })).filter(item => lower(item.rowValues[orgCol]) === lower(org));
+  fields.forEach(([prefix, name]) => {
+    const c = col(prefix);
+    const value = contact[prefix];
+    if (c < 0 || !value || !orgRows.length) return;
+    if (new Set(orgRows.map(item => lower(item.rowValues[c]))).size > 1) { result.mixed.push(name); return; }
+    const current = orgRows[0].rowValues;
+    const same = prefix === 'address'
+      ? lower(current[c]) === lower(value) || street(current[c], current[col('area')]) === lower(value)
+      : lower(current[c]) === lower(value);
+    if (same) return;
+    orgRows.forEach(item => sheet.getRange(item.idx + 2, c + 1).setValue(asText_(value)));
+    result.changed.push(name);
+  });
+  return result;
 }
 
 // Sets Tracker "Last confirmed" to today for the given organization names
@@ -619,12 +668,12 @@ function notifyError_(where, err) {
 }
 
 // Visitor function: checks, saves and emails a request from the page form
-// Update: { kind: 'update', org, serviceHours: [{ service, schedule }], address, town, phone, details, name, email }
+// Update: { kind: 'update', org, serviceHours: [{ service, schedule of changed days }], address, town, phone (changed only), details, name, email }
 // New:    { kind: 'new', org, serviceHours: [{ service, schedule, access }], address, town, phone, details, name, email }
-// Saves one Requests row per service
+// Saves one Requests row per service, or one row for an address, town or phone change alone
 function submitRequest(form) {
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('invalid');
-  // Hidden field: the page always sends it empty
+  // Hidden field: a request with it filled is dropped
   if (form.website !== '') return { ok: true };
   const kind = form.kind === 'update' ? 'Update' : form.kind === 'new' ? 'New organization' : '';
   const org = cleanInput_(form.org, 150);
@@ -633,10 +682,9 @@ function submitRequest(form) {
   const email = cleanInput_(form.email, 254);
   if (!kind || org.length < 2 || name.length < 2 || !isEmail_(email)) throw new Error('invalid');
 
-  // Allowed values come from the published data, not from the browser
+  // Checks the services against the published data
   const data = getPageData();
   const entries = checkServiceHours_(form.serviceHours, data);
-  if (!entries.length) throw new Error('invalid');
   const openDays = sched => DAY_KEYS.filter(d => sched[d] && sched[d] !== 'Closed').length;
   let address = '';
   let town = '';
@@ -652,8 +700,10 @@ function submitRequest(form) {
       phone = cleanInput_(form.phone, 30);
       if (phone && (phone.match(/\d/g) || []).length < 7) throw new Error('invalid');
     }
+    if (entries.some(entry => !Object.keys(entry.sched).length)) throw new Error('invalid');
+    if (!entries.length && !address && !town && !phone) throw new Error('invalid');
   } else {
-    if (entries.some(entry => !openDays(entry.sched))) throw new Error('invalid');
+    if (!entries.length || entries.some(entry => !openDays(entry.sched))) throw new Error('invalid');
     // Optional: address, town and phone
     address = cleanInput_(form.address, 200);
     town = cleanInput_(form.town, 60);
@@ -672,14 +722,15 @@ function submitRequest(form) {
     emailing = Boolean(to) && MailApp.getRemainingDailyQuota() > 0;
     const sheet = requestsSheet_();
     const received = new Date();
-    entries.forEach(entry => {
+    const rows = entries.length ? entries : [{ service: '', sched: {}, access: '' }];
+    rows.forEach(entry => {
       sheet.appendRow([received, kind, asText_(org), asText_(entry.service), kind === 'New organization' ? entry.access : '',
         asText_(address), asText_(town), asText_(phone), ...DAY_KEYS.map(d => asText_(entry.sched[d] || '')),
         asText_(details), asText_(name), asText_(email), 'Pending']);
     });
     lastRow = sheet.getLastRow();
-    firstRow = lastRow - entries.length + 1;
-    if (!emailing) sheet.getRange(firstRow, REQUEST_HEADERS.length, entries.length, 1).setNote('Not emailed: no address set or daily quota reached.');
+    firstRow = lastRow - rows.length + 1;
+    if (!emailing) sheet.getRange(firstRow, REQUEST_HEADERS.length, rows.length, 1).setNote('Not emailed: no address set or daily quota reached.');
   } finally {
     lock.releaseLock();
   }
@@ -694,12 +745,13 @@ function submitRequest(form) {
         'Phone: ' + phone + '\n';
     }
     if (kind === 'Update') {
-      if (address) body += 'Requested address (set this in the sheet by hand): ' + address + '\n';
-      if (town) body += 'Requested town (set this in the sheet by hand): ' + town + '\n';
-      if (phone) body += 'Requested phone (set this in the sheet by hand): ' + phone + '\n';
+      if (address) body += 'New address: ' + address + '\n';
+      if (town) body += 'New town: ' + town + '\n';
+      if (phone) body += 'New phone: ' + phone + '\n';
+      if (address || town || phone) body += '(applied to every ' + org + ' row in Services when you approve)\n';
     }
     entries.forEach(entry => {
-      const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (entry.sched[d] || 'Closed')).join('\n');
+      const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (entry.sched[d] || (kind === 'Update' ? 'no change' : 'Closed'))).join('\n');
       body += '\n' + entry.service + ' hours (applied when you approve its row):\n' + schedLines + '\n';
       if (kind === 'New organization') body += '  How people get it: ' + entry.access + '\n';
     });
@@ -709,7 +761,7 @@ function submitRequest(form) {
       MailApp.sendEmail({ to: to, subject: 'Valley Connect: ' + kind + ' - ' + org, body: body, name: 'Valley Connect' });
     } catch (err) {
       // Marks the rows when the email fails
-      requestsSheet_().getRange(firstRow, REQUEST_HEADERS.length, entries.length, 1).setNote('Email failed. The request is saved.');
+      requestsSheet_().getRange(firstRow, REQUEST_HEADERS.length, lastRow - firstRow + 1, 1).setNote('Email failed. The request is saved.');
       notifyError_('submitRequest email', err);
     }
   }
@@ -810,7 +862,7 @@ function setupProtection() {
     if (protection.canDomainEdit()) protection.setDomainEdit(false);
   });
 
-  // Header rows: warn before editing (renaming a header breaks the page)
+  // Header rows: warn before editing
   ['Services', 'Flyers'].forEach(name => {
     const sheet = ss.getSheetByName(name);
     if (!sheet) return;
@@ -959,7 +1011,7 @@ function readServices_(ss, serviceOrder) {
       area: col('area') >= 0 ? row[col('area')] : '',
       region: col('region') >= 0 ? row[col('region')] : '', // optional, blank means Lehigh Valley
       phone: row[col('phone')],
-      days: dayCols.map(c => (c >= 0 ? row[c].trim() : '')),
+      days: dayCols.map(c => (c >= 0 && !/^(closed|cerrado)\.?$/i.test(row[c].trim()) ? row[c].trim() : '')),
       notes: col('notes') >= 0 ? row[col('notes')] : '',
       who: who,                                               // optional column: Who it serves
       about: col('about') >= 0 ? row[col('about')] : '',      // optional column
