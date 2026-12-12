@@ -313,6 +313,7 @@
   .request .sched-day-btn .sched-day-name { font-weight: 700; display: block; }
   .request .sched-day-btn .sched-day-state { font-size: 0.85em; }
   .request .sched-day-btn.is-closed .sched-day-state { opacity: 0.6; }
+  .request .sched-save { margin: 12px 0 4px; }
   .sched-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
   .sched-modal[hidden] { display: none; }
   /* Service name button in the schedule and its details popup */
@@ -498,6 +499,18 @@
         <p id="request-service-why" hidden><button type="button" class="link-button" id="request-service-why-btn"></button></p>
         <fieldset class="choices" id="request-services" aria-describedby="request-services-note" hidden></fieldset>
         <p id="request-service-intent" class="sched-hint" aria-live="polite" hidden></p>
+        <!-- Weekly hours for the selected service -->
+        <fieldset class="choices" id="request-schedule" hidden>
+          <legend id="request-schedule-label"></legend>
+          <p id="request-schedule-hint" class="sched-hint"></p>
+          <div id="request-schedule-days" class="sched-days"></div>
+          <p id="request-service-save-box" class="sched-save" hidden><button type="button" class="button" id="request-service-save"></button></p>
+          <p id="request-service-undo-box" hidden><button type="button" class="link-button" id="request-service-undo"></button></p>
+          <div id="request-schedule-editor" class="sched-modal" role="dialog" aria-modal="true" hidden>
+            <div class="sched-modal-card" id="request-schedule-card"></div>
+          </div>
+        </fieldset>
+        <p id="request-service-saved" class="sched-hint" aria-live="polite" hidden></p>
         <!-- Update: current address, town and phone on file, prefilled and editable -->
         <div id="request-update-box" hidden>
           <label><span id="request-update-address-label"></span>
@@ -526,15 +539,6 @@
           <label><span id="request-phone-label"></span>
             <input id="request-phone" type="tel" maxlength="30" autocomplete="tel"></label>
         </div>
-        <fieldset class="choices" id="request-schedule" hidden>
-          <legend id="request-schedule-label"></legend>
-          <p id="request-schedule-hint" class="sched-hint"></p>
-          <div id="request-schedule-days" class="sched-days"></div>
-          <p id="request-service-undo-box" hidden><button type="button" class="link-button" id="request-service-undo"></button></p>
-          <div id="request-schedule-editor" class="sched-modal" role="dialog" aria-modal="true" hidden>
-            <div class="sched-modal-card" id="request-schedule-card"></div>
-          </div>
-        </fieldset>
         <div id="request-tail">
           <label><span id="request-details-label"></span>
             <textarea id="request-details" rows="4" maxlength="2000"></textarea></label>
@@ -678,7 +682,11 @@
       requestPhone: 'Phone number',
       requestBadPhone: 'Enter a valid phone number.',
       requestSchedule: 'Hours of service',
-      requestScheduleHint: 'Tap a day to set its hours. A day with no time is closed.',
+      requestScheduleHint: 'Every day starts closed. Tap a day to set its hours.',
+      requestScheduleFor: 'Hours for {service}',
+      requestSaveService: 'Save hours for this service',
+      requestSavedNew: 'Hours saved for {service}. Select another service to add its hours.',
+      requestSavedUpdate: 'Changes saved for {service}. Select another service to change its hours.',
       requestScheduleUpdateHint: 'These are the current hours for this service. Tap a day to change it. A day with no time is closed.',
       requestScheduleAddHint: 'This organization doesn\'t list this service yet. Tap a day to add its hours.',
       requestFrom: 'From',
@@ -801,7 +809,11 @@
       requestPhone: 'Número de teléfono',
       requestBadPhone: 'Ingrese un número de teléfono válido.',
       requestSchedule: 'Horario de servicio',
-      requestScheduleHint: 'Toque un día para poner su horario. Un día sin horario está cerrado.',
+      requestScheduleHint: 'Cada día empieza cerrado. Toque un día para poner su horario.',
+      requestScheduleFor: 'Horario de {service}',
+      requestSaveService: 'Guardar el horario de este servicio',
+      requestSavedNew: 'Horario guardado para {service}. Seleccione otro servicio para agregar su horario.',
+      requestSavedUpdate: 'Cambios guardados para {service}. Seleccione otro servicio para cambiar su horario.',
       requestScheduleUpdateHint: 'Este es el horario actual de este servicio. Toque un día para cambiarlo. Un día sin horario está cerrado.',
       requestScheduleAddHint: 'Esta organización aún no tiene este servicio. Toque un día para agregar su horario.',
       requestFrom: 'Desde',
@@ -1014,7 +1026,8 @@
     byId('request-update-address-label').textContent = w.requestAddress;
     byId('request-update-town-label').textContent = w.requestTown;
     byId('request-update-phone-label').textContent = w.requestPhone;
-    byId('request-schedule-label').textContent = w.requestSchedule;
+    byId('request-schedule-label').textContent = scheduleLegend();
+    byId('request-service-save').textContent = w.requestSaveService;
     byId('request-schedule-hint').textContent = w.requestScheduleHint;
     byId('request-send').textContent = w.requestReview;
     updateReviewButton();
@@ -1532,9 +1545,20 @@
   // Each service's hours in this request, kept when another service is selected: { state, raw, original }
   let serviceEdits = {};
   let editingService = '';
+  let savedService = '';   // service whose hours were just saved
   function resetServiceEdits() {
     serviceEdits = {};
     editingService = '';
+    savedService = '';
+  }
+  // A service's name as shown in the form
+  function serviceLabel(name) {
+    return name === 'Other' ? words[language].requestOther : serviceName(name);
+  }
+  // Hours box title naming the selected service
+  function scheduleLegend() {
+    const service = checkedValue('request-service');
+    return service ? words[language].requestScheduleFor.replace('{service}', serviceLabel(service)) : words[language].requestSchedule;
   }
   // A schedule as day texts, the same shape that is sent: "9 AM–5 PM" or Closed
   function scheduleTexts(state, raw) {
@@ -1655,6 +1679,7 @@
     resetSchedule();
     const service = checkedValue('request-service');
     editingService = service;
+    if (service) savedService = '';
     if (service && serviceEdits[service]) {
       const edit = serviceEdits[service];
       SCHED_KEYS.forEach(key => { scheduleState[key] = Object.assign({}, edit.state[key]); });
@@ -1709,6 +1734,8 @@
     const changed = Boolean(edit) && JSON.stringify(scheduleTexts(scheduleState, scheduleRaw)) !== edit.original;
     byId('request-service-undo').textContent = checkedValue('request-kind') === 'update' ? w.requestUndoService : w.requestRemoveService;
     byId('request-service-undo-box').hidden = !changed;
+    byId('request-service-save').textContent = w.requestSaveService;
+    byId('request-service-save-box').hidden = !changed;
     updateReviewButton();
   }
 
@@ -1778,6 +1805,14 @@
     byId('request-tail').hidden = kind === 'new' ? false : !orgPicked;
     byId('request-details-label').textContent = kind === 'new' ? words[language].requestDescription : words[language].requestChange;
     const sched = byId('request-schedule');
+    byId('request-schedule-label').textContent = scheduleLegend();
+    // Saved line after Save, until another service is selected
+    const savedLine = byId('request-service-saved');
+    savedLine.hidden = !(kind && savedService && !checkedValue('request-service'));
+    if (!savedLine.hidden) {
+      savedLine.textContent = (kind === 'update' ? words[language].requestSavedUpdate : words[language].requestSavedNew)
+        .replace('{service}', serviceLabel(savedService));
+    }
     if (kind === 'new') {
       sched.hidden = !checkedValue('request-service');   // shows once a service is chosen
       byId('request-schedule-hint').textContent = words[language].requestScheduleHint;
@@ -2509,6 +2544,21 @@
   byId('request-review').addEventListener('keydown', e => {
     if (e.key === 'Escape') closeReview();
     else trapInside(byId('request-review-card'), e);
+  });
+  // Save button: keeps the service's hours, closes its hours box and shows the saved line
+  byId('request-service-save').addEventListener('click', () => {
+    keepServiceEdit();
+    const name = editingService;
+    const radio = document.querySelector('input[name="request-service"]:checked');
+    if (radio) radio.checked = false;
+    editingService = '';
+    resetSchedule();
+    savedService = name;
+    showRequestServices();
+    showRequestFields();
+    showRequestSchedule();
+    const again = [...document.querySelectorAll('input[name="request-service"]')].find(input => input.value === name);
+    if (again) again.focus({ preventScroll: true });
   });
   // Undo link: the service on screen goes back to its starting hours
   byId('request-service-undo').addEventListener('click', () => {
