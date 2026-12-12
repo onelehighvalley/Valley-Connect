@@ -150,6 +150,7 @@
   .button.outline:hover { background: var(--light-blue); }
   .share { margin-left: 0; }
   .button[hidden] { display: none; }
+  .button.is-off { opacity: .5; cursor: not-allowed; filter: none; box-shadow: none; }
   button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #pick-hint { color: var(--gray); font-size: 14px; margin: 0 0 6px; }
   #message { color: var(--gray); font-size: 15px; margin: 0; }
@@ -572,6 +573,17 @@
   </div>
 </div>
 
+<!-- Missing popup: lists what the request still needs -->
+<div id="request-missing" class="sched-modal" role="dialog" aria-modal="true" aria-labelledby="request-missing-title" hidden>
+  <div class="sched-modal-card">
+    <div class="sched-edit-head" id="request-missing-title"></div>
+    <div id="request-missing-body"></div>
+    <div class="sched-modal-actions">
+      <button class="button" id="request-missing-close" type="button"></button>
+    </div>
+  </div>
+</div>
+
 <!-- Review popup: shows the whole request before it is sent -->
 <div id="request-review" class="sched-modal org-modal" role="dialog" aria-modal="true" aria-labelledby="request-review-title" hidden>
   <div class="sched-modal-card" id="request-review-card">
@@ -645,7 +657,6 @@
       requestServiceAdded: '(added)',
       requestUndoService: 'Undo changes to this service',
       requestRemoveService: 'Remove this service',
-      requestNeedHours: 'Select a service and set its hours.',
       requestServiceCurrent: '(current)',
       serviceRuleWhy: 'How do I change more than one service?',
       serviceRuleTitle: 'More than one service',
@@ -689,7 +700,11 @@
       reviewOrg: 'Organization',
       reviewNoHours: 'No changes to hours.',
       requestSending: 'Sending...',
-      requestMissing: 'Please fill in every field.',
+      missingTitle: 'Still needed',
+      missingIntro: 'Add these to review your request:',
+      missingKind: 'Choose new or update',
+      missingHours: 'Hours for at least one service',
+      missingOk: 'OK',
       requestSent: 'Thank you. Your request was sent.',
       requestBusy: 'Too many requests right now. Please try again later.',
       requestFailed: 'Could not send. Please try again in a minute.',
@@ -765,7 +780,6 @@
       requestServiceAdded: '(agregado)',
       requestUndoService: 'Deshacer los cambios de este servicio',
       requestRemoveService: 'Quitar este servicio',
-      requestNeedHours: 'Seleccione un servicio y ponga su horario.',
       requestServiceCurrent: '(actual)',
       serviceRuleWhy: '¿Cómo cambio más de un servicio?',
       serviceRuleTitle: 'Más de un servicio',
@@ -809,7 +823,11 @@
       reviewOrg: 'Organización',
       reviewNoHours: 'Sin cambios en el horario.',
       requestSending: 'Enviando...',
-      requestMissing: 'Complete todos los campos.',
+      missingTitle: 'Falta información',
+      missingIntro: 'Agregue esto para revisar su solicitud:',
+      missingKind: 'Elija nueva o actualizar',
+      missingHours: 'Horario de al menos un servicio',
+      missingOk: 'OK',
       requestSent: 'Gracias. Su solicitud fue enviada.',
       requestBusy: 'Hay demasiadas solicitudes ahora. Intente más tarde.',
       requestFailed: 'No se pudo enviar. Intente de nuevo en un minuto.',
@@ -999,6 +1017,7 @@
     byId('request-schedule-label').textContent = w.requestSchedule;
     byId('request-schedule-hint').textContent = w.requestScheduleHint;
     byId('request-send').textContent = w.requestReview;
+    updateReviewButton();
     byId('request-status').textContent = '';
     showRequestOrgs();
     showRequestServices();
@@ -1690,6 +1709,7 @@
     const changed = Boolean(edit) && JSON.stringify(scheduleTexts(scheduleState, scheduleRaw)) !== edit.original;
     byId('request-service-undo').textContent = checkedValue('request-kind') === 'update' ? w.requestUndoService : w.requestRemoveService;
     byId('request-service-undo-box').hidden = !changed;
+    updateReviewButton();
   }
 
   // The day editor is a pop up over the page; it closes on Done, Enter, Clear or tapping outside
@@ -1769,6 +1789,7 @@
     } else {
       sched.hidden = true;
     }
+    updateReviewButton();
   }
 
   const EMAIL_PATTERN = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i; // same check as the server
@@ -1798,6 +1819,7 @@
     const org = (kind === 'update' ? byId('request-org').value : byId('request-name').value).trim();
     const details = byId('request-details').value.trim();
     const services = changedServices();
+    if (missingItems().length) { openMissing(); return; }
     const access = checkedValue('request-access');
     const person = byId('request-person').value.trim();
     const email = byId('request-email').value.trim();
@@ -1809,14 +1831,6 @@
     const updateAddress = byId('request-update-address').value.trim();
     const updateTown = byId('request-update-town').value.trim();
     const updatePhone = byId('request-update-phone').value.trim();
-    if (kind === 'new' && !services.length) { status.textContent = w.requestNeedHours; return; }
-    const newComplete = access && address && town && zip;
-    const complete = kind && org && details && person && email && (kind === 'update' || newComplete);
-    if (!complete) { status.textContent = w.requestMissing; return; }
-    if (!EMAIL_PATTERN.test(email)) { status.textContent = w.requestBadEmail; return; }
-    if (kind === 'new' && !/^\d{5}(-\d{4})?$/.test(zip)) { status.textContent = w.requestBadZip; return; }
-    const phoneCheck = kind === 'update' ? updatePhone : phone;
-    if (phoneCheck && (phoneCheck.match(/\d/g) || []).length < 7) { status.textContent = w.requestBadPhone; return; }
     status.textContent = '';
     const request = { kind: kind, org: org, details: details, name: person, email: email };
     request.serviceHours = services.map(name => ({ service: name, schedule: scheduleTexts(serviceEdits[name].state, serviceEdits[name].raw) }));
@@ -1827,6 +1841,52 @@
     if (kind === 'update') { request.address = updateAddress; request.town = updateTown; request.phone = updatePhone; }
     pendingRequest = request;
     openReview();
+  }
+
+  // What the request still needs: organization, hours, name, email, and a valid ZIP or phone if entered
+  function missingItems() {
+    const w = words[language];
+    const kind = checkedValue('request-kind');
+    if (!kind) return [w.missingKind];
+    const list = [];
+    const org = (kind === 'update' ? byId('request-org').value : byId('request-name').value).trim();
+    if (!org) list.push(kind === 'update' ? w.requestPickOrg : w.requestOrgName);
+    if (!changedServices().length) list.push(w.missingHours);
+    if (!byId('request-person').value.trim()) list.push(w.requestPerson);
+    const email = byId('request-email').value.trim();
+    if (!email) list.push(w.requestEmail);
+    else if (!EMAIL_PATTERN.test(email)) list.push(w.requestBadEmail);
+    const zip = byId('request-zip').value.trim();
+    if (kind === 'new' && zip && !/^\d{5}(-\d{4})?$/.test(zip)) list.push(w.requestBadZip);
+    const phone = (kind === 'update' ? byId('request-update-phone') : byId('request-phone')).value.trim();
+    if (phone && (phone.match(/\d/g) || []).length < 7) list.push(w.requestBadPhone);
+    return list;
+  }
+
+  // Review button looks off until nothing is missing
+  function updateReviewButton() {
+    const off = missingItems().length > 0;
+    const button = byId('request-send');
+    button.classList.toggle('is-off', off);
+    button.setAttribute('aria-disabled', off ? 'true' : 'false');
+  }
+
+  // Missing popup: lists what to add before review
+  let missingOpener = null;
+  function openMissing() {
+    const w = words[language];
+    byId('request-missing-title').textContent = w.missingTitle;
+    byId('request-missing-body').innerHTML = '<p>' + clean(w.missingIntro) + '</p><ul>' +
+      missingItems().map(item => '<li>' + clean(item) + '</li>').join('') + '</ul>';
+    byId('request-missing-close').textContent = w.missingOk;
+    missingOpener = document.activeElement;
+    byId('request-missing').hidden = false;
+    byId('request-missing-close').focus({ preventScroll: true });
+  }
+  function closeMissing() {
+    if (byId('request-missing').hidden) return;
+    byId('request-missing').hidden = true;
+    if (missingOpener && missingOpener.focus) missingOpener.focus();
   }
 
   // One line of the review: label and value
@@ -2435,6 +2495,14 @@
     if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeEditor(); }
   });
   byId('request-form').addEventListener('submit', reviewRequest);
+  byId('request-form').addEventListener('input', updateReviewButton);
+  byId('request-form').addEventListener('change', updateReviewButton);
+  byId('request-missing-close').addEventListener('click', closeMissing);
+  byId('request-missing').addEventListener('click', e => { if (e.target === byId('request-missing')) closeMissing(); });
+  byId('request-missing').addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeMissing();
+    else trapInside(byId('request-missing'), e);
+  });
   byId('request-review-send').addEventListener('click', sendRequest);
   byId('request-review-edit').addEventListener('click', closeReview);
   byId('request-review').addEventListener('click', e => { if (e.target === byId('request-review')) closeReview(); });

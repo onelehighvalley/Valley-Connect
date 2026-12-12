@@ -235,7 +235,7 @@ function addServicesRows_(org, services, info) {
   const col = prefix => headers.findIndex(h => h.startsWith(prefix));
   const dayCols = DAY_PREFIXES.map(col);
   const schedule = info.days || {};
-  const walk = /walk-in/i.test(info.access) ? '' : 'No';
+  const walk = !info.access || /walk-in/i.test(info.access) ? '' : 'No';
 
   services.forEach(service => {
     const rowValues = new Array(headers.length).fill('');
@@ -559,7 +559,7 @@ function notifyError_(where, err) {
 // Visitor function: checks, saves and emails a request from the page form
 // Update: { kind: 'update', org, serviceHours: [{ service, schedule }], address, town, phone, details, name, email }
 // New:    { kind: 'new', org, serviceHours: [{ service, schedule }], access, address, town, phone, details, name, email }
-// Saves one row per service so each one is approved on its own
+// Saves one Requests row per service
 function submitRequest(form) {
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('invalid');
   const kind = form.kind === 'update' ? 'Update' : form.kind === 'new' ? 'New organization' : '';
@@ -567,11 +567,12 @@ function submitRequest(form) {
   const details = cleanInput_(form.details, 2000);
   const name = cleanInput_(form.name, 100);
   const email = cleanInput_(form.email, 254);
-  if (!kind || org.length < 2 || details.length < 3 || name.length < 2 || !isEmail_(email)) throw new Error('invalid');
+  if (!kind || org.length < 2 || name.length < 2 || !isEmail_(email)) throw new Error('invalid');
 
   // Allowed values come from the published data, not from the browser
   const data = getPageData();
   const entries = checkServiceHours_(form.serviceHours, data);
+  if (!entries.length) throw new Error('invalid');
   const openDays = sched => DAY_KEYS.filter(d => sched[d] && sched[d] !== 'Closed').length;
   let access = '';
   let address = '';
@@ -589,16 +590,14 @@ function submitRequest(form) {
       if (phone && (phone.match(/\d/g) || []).length < 7) throw new Error('invalid');
     }
   } else {
-    if (!entries.length || entries.some(entry => !openDays(entry.sched))) throw new Error('invalid');
+    if (entries.some(entry => !openDays(entry.sched))) throw new Error('invalid');
+    // Optional: access, address, town and phone
     access = ACCESS_TYPES.includes(form.access) ? form.access : '';
-    if (!access) throw new Error('invalid');
     address = cleanInput_(form.address, 200);
     town = cleanInput_(form.town, 60);
     phone = cleanInput_(form.phone, 30);
-    if (address.length < 3 || town.length < 2) throw new Error('invalid');
+    if (phone && (phone.match(/\d/g) || []).length < 7) throw new Error('invalid');
   }
-  // An update with no hours changes still saves one row for the address, phone and details
-  const rows = entries.length ? entries : [{ service: '', sched: {} }];
 
   const to = requestEmail_();
   const lock = LockService.getScriptLock();
@@ -611,14 +610,14 @@ function submitRequest(form) {
     emailing = Boolean(to) && MailApp.getRemainingDailyQuota() > 0;
     const sheet = requestsSheet_();
     const received = new Date();
-    rows.forEach(entry => {
+    entries.forEach(entry => {
       sheet.appendRow([received, kind, asText_(org), asText_(entry.service), access,
         asText_(address), asText_(town), asText_(phone), ...DAY_KEYS.map(d => asText_(entry.sched[d] || '')),
         asText_(details), asText_(name), asText_(email), 'Pending']);
     });
     lastRow = sheet.getLastRow();
-    firstRow = lastRow - rows.length + 1;
-    if (!emailing) sheet.getRange(firstRow, REQUEST_HEADERS.length, rows.length, 1).setNote('Not emailed: no address set or daily quota reached.');
+    firstRow = lastRow - entries.length + 1;
+    if (!emailing) sheet.getRange(firstRow, REQUEST_HEADERS.length, entries.length, 1).setNote('Not emailed: no address set or daily quota reached.');
   } finally {
     lock.releaseLock();
   }
@@ -648,7 +647,7 @@ function submitRequest(form) {
       MailApp.sendEmail({ to: to, subject: 'Valley Connect: ' + kind + ' - ' + org, body: body, name: 'Valley Connect' });
     } catch (err) {
       // Marks the rows when the email fails
-      requestsSheet_().getRange(firstRow, REQUEST_HEADERS.length, rows.length, 1).setNote('Email failed. The request is saved.');
+      requestsSheet_().getRange(firstRow, REQUEST_HEADERS.length, entries.length, 1).setNote('Email failed. The request is saved.');
       notifyError_('submitRequest email', err);
     }
   }
