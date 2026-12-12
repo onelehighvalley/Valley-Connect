@@ -557,8 +557,9 @@ function notifyError_(where, err) {
 }
 
 // Visitor function: checks, saves and emails a request from the page form
-// Update: { kind: 'update', org, services: [names], address, town, phone, schedule, details, name, email }
-// New:    { kind: 'new', org, services: [names], access, address, town, days: [keys], hours, details, name, email }
+// Update: { kind: 'update', org, serviceHours: [{ service, schedule }], address, town, phone, details, name, email }
+// New:    { kind: 'new', org, serviceHours: [{ service, schedule }], access, address, town, phone, details, name, email }
+// Saves one row per service so each one is approved on its own
 function submitRequest(form) {
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('invalid');
   const kind = form.kind === 'update' ? 'Update' : form.kind === 'new' ? 'New organization' : '';
@@ -570,18 +571,16 @@ function submitRequest(form) {
 
   // Allowed values come from the published data, not from the browser
   const data = getPageData();
-  let services = [];
+  const entries = checkServiceHours_(form.serviceHours, data);
+  const openDays = sched => DAY_KEYS.filter(d => sched[d] && sched[d] !== 'Closed').length;
   let access = '';
   let address = '';
   let town = '';
   let phone = '';
-  let sched = {};
   if (kind === 'Update') {
     const known = data.services.flatMap(service => service.rows)
       .map(place => String(place.org || '').trim());
     if (!known.includes(org)) throw new Error('invalid');
-    // Optional: services to list
-    if (form.services != null) services = checkServices_(form.services, data);
     // Optional: address, town and phone
     if (form.address != null) address = cleanInput_(form.address, 200);
     if (form.town != null) town = cleanInput_(form.town, 60);
@@ -589,80 +588,86 @@ function submitRequest(form) {
       phone = cleanInput_(form.phone, 30);
       if (phone && (phone.match(/\d/g) || []).length < 7) throw new Error('invalid');
     }
-    sched = parseSchedule_(form.schedule);
   } else {
-    services = checkServices_(form.services, data);
-    if (!services.length) throw new Error('invalid');
+    if (!entries.length || entries.some(entry => !openDays(entry.sched))) throw new Error('invalid');
     access = ACCESS_TYPES.includes(form.access) ? form.access : '';
     if (!access) throw new Error('invalid');
     address = cleanInput_(form.address, 200);
     town = cleanInput_(form.town, 60);
     phone = cleanInput_(form.phone, 30);
-    sched = parseSchedule_(form.schedule);
-    const openDays = DAY_KEYS.filter(d => sched[d] && sched[d] !== 'Closed').length;
-    if (address.length < 3 || town.length < 2 || !openDays) throw new Error('invalid');
+    if (address.length < 3 || town.length < 2) throw new Error('invalid');
   }
-  const dayCells = DAY_KEYS.map(d => asText_(sched[d] || ''));
+  // An update with no hours changes still saves one row for the address, phone and details
+  const rows = entries.length ? entries : [{ service: '', sched: {} }];
 
   const to = requestEmail_();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) throw new Error('busy');
-  let row;
+  let firstRow;
+  let lastRow;
   let emailing;
   try {
     countRequest_(); // throws 'busy' over the hourly or daily cap
     emailing = Boolean(to) && MailApp.getRemainingDailyQuota() > 0;
     const sheet = requestsSheet_();
-    sheet.appendRow([new Date(), kind, asText_(org), asText_(services.join(', ')), access,
-      asText_(address), asText_(town), asText_(phone), ...dayCells,
-      asText_(details), asText_(name), asText_(email), 'Pending']);
-    row = sheet.getLastRow();
-    if (!emailing) sheet.getRange(row, REQUEST_HEADERS.length).setNote('Not emailed: no address set or daily quota reached.');
+    const received = new Date();
+    rows.forEach(entry => {
+      sheet.appendRow([received, kind, asText_(org), asText_(entry.service), access,
+        asText_(address), asText_(town), asText_(phone), ...DAY_KEYS.map(d => asText_(entry.sched[d] || '')),
+        asText_(details), asText_(name), asText_(email), 'Pending']);
+    });
+    lastRow = sheet.getLastRow();
+    firstRow = lastRow - rows.length + 1;
+    if (!emailing) sheet.getRange(firstRow, REQUEST_HEADERS.length, rows.length, 1).setNote('Not emailed: no address set or daily quota reached.');
   } finally {
     lock.releaseLock();
   }
 
   if (emailing) {
+    const where = firstRow === lastRow ? 'row ' + firstRow : 'rows ' + firstRow + ' to ' + lastRow;
     let body = 'Sent from the public Valley Connect form. Check it before acting on it, ' +
       'and do not open links in it.\n\n' +
       'Request: ' + kind + '\n' + 'Organization: ' + org + '\n';
     if (kind === 'New organization') {
-      const schedLines = DAY_KEYS.filter(d => sched[d]).map(d => '  ' + d + ': ' + sched[d]).join('\n');
-      body += 'Services: ' + services.join(', ') + '\n' + 'Walk-in or appointment: ' + access + '\n' +
+      body += 'Walk-in or appointment: ' + access + '\n' +
         'Address: ' + address + '\n' + 'Town: ' + town + '\n' +
-        'Phone: ' + phone + '\n' +
-        'Hours of service:\n' + schedLines + '\n';
+        'Phone: ' + phone + '\n';
     }
     if (kind === 'Update') {
-      if (services.length) body += 'Requested services (set these in the sheet by hand): ' + services.join(', ') + '\n';
       if (address) body += 'Requested address (set this in the sheet by hand): ' + address + '\n';
       if (town) body += 'Requested town (set this in the sheet by hand): ' + town + '\n';
       if (phone) body += 'Requested phone (set this in the sheet by hand): ' + phone + '\n';
-      if (DAY_KEYS.some(d => sched[d])) {
-        const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (sched[d] || 'Closed')).join('\n');
-        body += 'Requested hours of service (applied when you approve):\n' + schedLines + '\n';
-      }
     }
+    entries.forEach(entry => {
+      const schedLines = DAY_KEYS.map(d => '  ' + d + ': ' + (entry.sched[d] || 'Closed')).join('\n');
+      body += '\n' + entry.service + ' hours (applied when you approve its row):\n' + schedLines + '\n';
+    });
     body += '\n' + details + '\n\n' + 'Name: ' + name + '\n' + 'Email: ' + email + '\n\n' +
-      'Saved in the ' + REQUESTS_TAB + ' tab, row ' + row + '. Set its Status to Approved to publish it.';
+      'Saved in the ' + REQUESTS_TAB + ' tab, ' + where + ', one row per service. Set a row\'s Status to Approved to publish it.';
     try {
       MailApp.sendEmail({ to: to, subject: 'Valley Connect: ' + kind + ' - ' + org, body: body, name: 'Valley Connect' });
     } catch (err) {
-      // Marks the row when the email fails
-      requestsSheet_().getRange(row, REQUEST_HEADERS.length).setNote('Email failed. The request is saved.');
+      // Marks the rows when the email fails
+      requestsSheet_().getRange(firstRow, REQUEST_HEADERS.length, rows.length, 1).setNote('Email failed. The request is saved.');
       notifyError_('submitRequest email', err);
     }
   }
   return { ok: true };
 }
 
-// Services picked on the form, each one a service on the page or Other; throws 'invalid' otherwise
-function checkServices_(picked, data) {
+// Services and their hours from the form, each a service on the page or Other, no repeats; throws 'invalid' otherwise
+function checkServiceHours_(list, data) {
   const allowed = data.services.map(service => service.name).concat('Other');
-  if (!Array.isArray(picked) || picked.length > allowed.length) throw new Error('invalid');
-  const services = [...new Set(picked)];
-  if (!services.every(name => allowed.includes(name))) throw new Error('invalid');
-  return services;
+  if (list == null) return [];
+  if (!Array.isArray(list) || list.length > allowed.length) throw new Error('invalid');
+  const seen = [];
+  return list.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('invalid');
+    const service = String(item.service || '');
+    if (!allowed.includes(service) || seen.includes(service)) throw new Error('invalid');
+    seen.push(service);
+    return { service: service, sched: parseSchedule_(item.schedule) };
+  });
 }
 
 // Counts one request against the hourly and daily caps (hold the script lock)
