@@ -4,15 +4,24 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: push-to-apps-script
+  cancel-in-progress: false
+
 jobs:
   push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 20
-      - run: npm install -g @google/clasp@3.4.1
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g --ignore-scripts @google/clasp@3.4.1
       - run: printf '%s' "$CLASP" > ~/.clasprc.json
         env:
           CLASP: ${{ secrets.CLASP }}
