@@ -216,7 +216,7 @@ function approveRequest_(sheet, row) {
   const services = get('Services').split(',').map(s => s.trim()).filter(s => s && s !== 'Other');
   if (!org || !services.length) { statusCell.setNote('Could not publish: missing organization or service.'); return; }
 
-  if (orgListed_(org)) {
+  if (orgListed_(org) && !sameRequestAdded_(sheet, row)) {
     statusCell.setNote('Not added: ' + org + ' is already in Services. Send it as an Update, or add the service in Services by hand.');
     return;
   }
@@ -231,6 +231,19 @@ function approveRequest_(sheet, row) {
   statusCell.setNote(!added ? 'Could not publish: the Services tab is missing.'
     : hidden ? 'Added ' + added + ' to Services on ' + new Date().toDateString() + ' as hidden (Include No): add the address and town, then set Include to Yes.'
     : 'Added ' + added + ' to Services on ' + new Date().toDateString() + '. Check the row and adjust hours per day if they differ.');
+}
+
+// True when another service row of the same new organization request was already added
+function sameRequestAdded_(sheet, row) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 3) return false;
+  const headers = sheet.getRange(1, 1, 1, REQUEST_HEADERS.length).getDisplayValues()[0];
+  const grid = sheet.getRange(2, 1, lastRow - 1, REQUEST_HEADERS.length).getDisplayValues();
+  const notes = sheet.getRange(2, REQUEST_HEADERS.indexOf('Status') + 1, lastRow - 1, 1).getNotes();
+  const at = name => headers.indexOf(name);
+  const key = values => [values[at('Received')], values[at('Type')], String(values[at('Organization')] || '').trim().toLowerCase()].join('|');
+  const mine = key(grid[row - 2]);
+  return grid.some((values, i) => i !== row - 2 && key(values) === mine && /^Added /.test(String(notes[i][0] || '')));
 }
 
 // True when an organization name is already in Services
