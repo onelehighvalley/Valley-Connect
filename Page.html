@@ -511,6 +511,8 @@
             <label><input type="checkbox" name="request-access" value="Appointment"> <span id="request-appointment-label"></span></label>
             <label><input type="checkbox" name="request-access" value="Through 211"> <span id="request-211-label"></span></label>
           </fieldset>
+          <!-- Update: who the selected service serves -->
+          <fieldset class="choices" id="request-who" hidden></fieldset>
           <p id="request-service-save-box" class="sched-save" hidden><button type="button" class="button" id="request-service-save"></button></p>
           <p id="request-service-undo-box" hidden><button type="button" class="link-button" id="request-service-undo"></button></p>
           <div id="request-schedule-editor" class="sched-modal" role="dialog" aria-modal="true" hidden>
@@ -657,7 +659,7 @@
       requestPickOrg: 'Select an organization',
       requestOrgName: 'Organization name',
       requestServices: 'Services',
-      requestServicesNote: 'Select a service to see its hours and change them. To change another service, select it too. Your changes to each service are kept, and every service marked edited is sent in this request.',
+      requestServicesNote: 'Select a service to see its hours and who it serves, and change them. To change another service, select it too. Your changes to each service are kept, and every service marked edited is sent in this request.',
       requestServicesNoteNew: 'Select a service and set its hours. To add another service, select it and set its hours too. Each service keeps its own hours.',
       requestServiceEdited: '(edited)',
       requestServiceAdded: '(added)',
@@ -688,6 +690,8 @@
       requestScheduleHint: 'Every day starts closed. Tap a day to set its hours.',
       requestScheduleFor: 'Hours for {service}',
       requestSaveService: 'Save hours for this service',
+      requestSaveChanges: 'Save changes to this service',
+      requestWho: 'Who does this service serve? Select all that apply.',
       requestSavedNew: 'Hours saved for {service}. Select another service to add its hours.',
       requestSavedUpdate: 'Changes saved for {service}. Select another service to change its hours.',
       requestScheduleUpdateHint: 'These are the current hours for this service. Tap a day to change it. A day with no time is closed.',
@@ -715,7 +719,7 @@
       missingIntro: 'Add these to review your request:',
       missingKind: 'Choose new or update',
       missingHours: 'Hours for at least one service',
-      missingChange: 'A change to hours, address, town or phone',
+      missingChange: 'A change to hours, who it serves, address, town or phone',
       missingOk: 'OK',
       requestSent: 'Thank you. Your request was sent.',
       requestBusy: 'Too many requests right now. Please try again later.',
@@ -787,7 +791,7 @@
       requestPickOrg: 'Seleccione una organización',
       requestOrgName: 'Nombre de la organización',
       requestServices: 'Servicios',
-      requestServicesNote: 'Seleccione un servicio para ver su horario y cambiarlo. Para cambiar otro servicio, selecciónelo también. Sus cambios en cada servicio se guardan, y cada servicio marcado como editado se envía en esta solicitud.',
+      requestServicesNote: 'Seleccione un servicio para ver su horario y a quién atiende, y cambiarlos. Para cambiar otro servicio, selecciónelo también. Sus cambios en cada servicio se guardan, y cada servicio marcado como editado se envía en esta solicitud.',
       requestServicesNoteNew: 'Seleccione un servicio y ponga su horario. Para agregar otro servicio, selecciónelo y ponga su horario también. Cada servicio guarda su propio horario.',
       requestServiceEdited: '(editado)',
       requestServiceAdded: '(agregado)',
@@ -818,6 +822,8 @@
       requestScheduleHint: 'Cada día empieza cerrado. Toque un día para poner su horario.',
       requestScheduleFor: 'Horario de {service}',
       requestSaveService: 'Guardar el horario de este servicio',
+      requestSaveChanges: 'Guardar los cambios de este servicio',
+      requestWho: '¿A quién atiende este servicio? Seleccione todo lo que aplique.',
       requestSavedNew: 'Horario guardado para {service}. Seleccione otro servicio para agregar su horario.',
       requestSavedUpdate: 'Cambios guardados para {service}. Seleccione otro servicio para cambiar su horario.',
       requestScheduleUpdateHint: 'Este es el horario actual de este servicio. Toque un día para cambiarlo. Un día sin horario está cerrado.',
@@ -845,7 +851,7 @@
       missingIntro: 'Agregue esto para revisar su solicitud:',
       missingKind: 'Elija nueva o actualizar',
       missingHours: 'Horario de al menos un servicio',
-      missingChange: 'Un cambio en el horario, la dirección, el pueblo o el teléfono',
+      missingChange: 'Un cambio en el horario, a quién atiende, la dirección, el pueblo o el teléfono',
       missingOk: 'OK',
       requestSent: 'Gracias. Su solicitud fue enviada.',
       requestBusy: 'Hay demasiadas solicitudes ahora. Intente más tarde.',
@@ -1041,6 +1047,7 @@
     byId('request-status').textContent = '';
     showRequestOrgs();
     showRequestServices();
+    showWhoChoices();
     showRequestTowns();
     showRequestSchedule();
     showRequestFields();
@@ -1589,15 +1596,51 @@
     serviceEdits[editingService].state = JSON.parse(JSON.stringify(scheduleState));
     serviceEdits[editingService].raw = Object.assign({}, scheduleRaw);
     serviceEdits[editingService].access = [...document.querySelectorAll('input[name="request-access"]:checked')].map(input => input.value);
+    if (serviceEdits[editingService].who) {
+      const checked = [...document.querySelectorAll('input[name="request-who"]:checked')].map(input => input.value);
+      serviceEdits[editingService].who = REQUEST_WHO_KEYS.filter(key => checked.includes(key));
+    }
   }
   // Checks the access boxes in the list, clears the rest
   function setAccessChecks(list) {
     document.querySelectorAll('input[name="request-access"]').forEach(input => { input.checked = list.includes(input.value); });
   }
   // True when a service's hours differ from what they started as
-  function serviceChanged(name) {
+  function hoursChanged(name) {
     const edit = serviceEdits[name];
     return Boolean(edit) && JSON.stringify(scheduleTexts(edit.state, edit.raw)) !== edit.original;
+  }
+  // True when a service's Who it serves picks differ from what they started as
+  function whoChanged(name) {
+    const edit = serviceEdits[name];
+    return Boolean(edit && edit.who) && JSON.stringify(edit.who) !== edit.originalWho;
+  }
+  // True when a service has changes to send; a service the organization does not list yet needs hours
+  function serviceChanged(name) {
+    if (hoursChanged(name)) return true;
+    return whoChanged(name) && orgServicesFor(byId('request-org').value).includes(name);
+  }
+
+  // Who it serves keys in the order they show
+  const REQUEST_WHO_KEYS = ['everyone', 'adults', 'men', 'women', 'families', 'youth', 'veterans', '211'];
+  // A listing's Who it serves cell as checked keys: its groups or Open to everyone, plus Only through 211
+  function whoPicks(place) {
+    const keys = whoKeys(place ? place.who : '');
+    const groups = keys.filter(key => key !== '211');
+    return REQUEST_WHO_KEYS.filter(key => (groups.length ? groups.includes(key) : key === 'everyone') || (key === '211' && keys.includes('211')));
+  }
+  // Update: Who it serves boxes for the selected service, checked from its kept picks
+  function showWhoChoices() {
+    const w = words[language];
+    const edit = serviceEdits[editingService];
+    const picked = edit && edit.who ? edit.who : [];
+    let html = '<legend>' + clean(w.requestWho) + '</legend>';
+    REQUEST_WHO_KEYS.forEach(key => {
+      const label = key === 'everyone' ? w.whoEveryone : w.who[key];
+      html += '<label><input type="checkbox" name="request-who" value="' + key + '"' +
+        (picked.includes(key) ? ' checked' : '') + '> <span>' + clean(label) + '</span></label>';
+    });
+    byId('request-who').innerHTML = html;
   }
   // Services with changed hours, in list order
   function changedServices() {
@@ -1746,8 +1789,13 @@
         access: [],
         original: JSON.stringify(scheduleTexts(scheduleState, scheduleRaw))
       };
+      if (checkedValue('request-kind') === 'update') {
+        serviceEdits[service].who = whoPicks(place);
+        serviceEdits[service].originalWho = JSON.stringify(serviceEdits[service].who);
+      }
     }
     setAccessChecks(service ? serviceEdits[service].access : []);
+    showWhoChoices();
     showRequestServices();
     showRequestFields();
     showRequestSchedule();
@@ -1777,11 +1825,11 @@
         '<span class="sched-day-state">' + clean(dayHoursLabel(key)) + '</span></button>';
     });
     box.innerHTML = html;
-    const edit = serviceEdits[editingService];
-    const changed = Boolean(edit) && JSON.stringify(scheduleTexts(scheduleState, scheduleRaw)) !== edit.original;
+    keepServiceEdit();
+    const changed = Boolean(editingService) && serviceChanged(editingService);
     byId('request-service-undo').textContent = checkedValue('request-kind') === 'update' ? w.requestUndoService : w.requestRemoveService;
     byId('request-service-undo-box').hidden = !changed;
-    byId('request-service-save').textContent = w.requestSaveService;
+    byId('request-service-save').textContent = checkedValue('request-kind') === 'update' ? w.requestSaveChanges : w.requestSaveService;
     byId('request-service-save-box').hidden = !changed;
     updateReviewButton();
   }
@@ -1854,6 +1902,7 @@
     const sched = byId('request-schedule');
     byId('request-schedule-label').textContent = scheduleLegend();
     byId('request-access').hidden = kind !== 'new';
+    byId('request-who').hidden = kind !== 'update';
     // Saved line after Save, until another service is selected
     const savedLine = byId('request-service-saved');
     savedLine.hidden = !(kind && savedService && !checkedValue('request-service'));
@@ -1917,7 +1966,10 @@
       request.serviceHours.forEach(entry => { entry.access = serviceEdits[entry.service].access.join(', '); });
       request.address = zip ? address + ' ' + zip : address; request.town = town; request.phone = phone;
     }
-    if (kind === 'update') Object.assign(request, contactChanges());
+    if (kind === 'update') {
+      request.serviceHours.forEach(entry => { if (whoChanged(entry.service)) entry.who = serviceEdits[entry.service].who; });
+      Object.assign(request, contactChanges());
+    }
     pendingRequest = request;
     openReview();
   }
@@ -1990,6 +2042,7 @@
         const name = entry.service === 'Other' ? w.requestOther : serviceName(entry.service);
         html += '<li><strong>' + clean(name) + '</strong>';
         if (entry.access) html += reviewLine(w.reviewAccess, entry.access.split(', ').map(a => accessWords[a]).join(', '));
+        if (entry.who) html += reviewLine(w.whoButton, entry.who.map(key => key === 'everyone' ? w.whoEveryone : w.who[key]).join(', '));
         html += '<ul class="org-hours">';
         SCHED_KEYS.forEach((day, i) => {
           if (!(day in entry.schedule)) return;
@@ -2609,6 +2662,19 @@
     showRequestSchedule();
     const again = [...document.querySelectorAll('input[name="request-service"]')].find(input => input.value === name);
     if (again) again.focus({ preventScroll: true });
+  });
+  // Who it serves boxes: Open to everyone clears the groups, a group clears Open to everyone, no group checks Open to everyone
+  byId('request-who').addEventListener('change', event => {
+    const box = event.target;
+    if (!box || box.name !== 'request-who') return;
+    const boxes = [...document.querySelectorAll('input[name="request-who"]')];
+    const everyone = boxes.find(input => input.value === 'everyone');
+    const groups = boxes.filter(input => input.value !== 'everyone' && input.value !== '211');
+    if (box === everyone && box.checked) groups.forEach(input => { input.checked = false; });
+    if (groups.includes(box) && box.checked) everyone.checked = false;
+    if (!groups.some(input => input.checked)) everyone.checked = true;
+    renderScheduleDays();
+    showRequestServices();
   });
   // Undo link: the service on screen goes back to its starting hours
   byId('request-service-undo').addEventListener('click', () => {
